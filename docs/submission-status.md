@@ -65,3 +65,15 @@ The Computer plugin may perform the visible walkthrough if the publisher wants i
 6. Upload through a submission path preserving Sites' canonical App ownership. Do not create a duplicate private plugin with Plugin Creator. Draft upload, review submission, approval and publication are separate states.
 
 No public directory upload, review submission or approved release publication has been completed.
+
+## Deployment and connection record
+
+Development service: https://mac-calendar-helper.alirezahabib737652.chatgpt.site
+Verified endpoint from Sites: https://mac-calendar-helper.alirezahabib737652.chatgpt.site/mcp
+Canonical Sites app plugin: plugin_asdk_app_sites_d7dacce1119c81919b1ddbab5b1d4e20
+
+Product and support pages were fetched and their publisher content checked. Privacy and terms pages were fetched but remain development drafts. Unauthenticated direct MCP requests return HTTP 401 at the Sites OAuth boundary, as expected. This does not establish authenticated tool-call success.
+
+The Mac companion is locally configured to permit requested edits and is waiting for browser pairing approval. The private canonical plugin has been offered for installation; installation/connection is not confirmed. Plugin Creator's account archive editor cannot edit this app-backed plugin, so public submission must use a portal path that preserves the canonical App ownership.
+
+The public-preparation ZIP has been inspected: five positive/three negative review cases, a real remote MCP URL, light/dark square PNGs, no App bindings or secrets. It remains a draft, not submission-ready, because final policies, a real recording URL, authenticated review-case execution, and verified developer/portal requirements remain outstanding.
