@@ -18,7 +18,27 @@ func calendar(_ id: String) -> EKCalendar {
     guard let c = store.calendar(withIdentifier: id), c.allowsContentModifications else { fail("Calendar not found or not writable.") }; return c
 }
 func eventData(_ e: EKEvent) -> [String: Any] {
-    return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules]
+    return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules, "location": e.location ?? "", "notes": e.notes ?? ""]
+}
+func reminderData(_ reminder: EKReminder) -> [String: Any] {
+    var result: [String: Any] = ["id": reminder.calendarItemIdentifier, "title": reminder.title ?? "", "list": reminder.calendar.title, "listId": reminder.calendar.calendarIdentifier, "completed": reminder.isCompleted, "notes": reminder.notes ?? ""]
+    if let components = reminder.dueDateComponents, let due = Calendar(identifier: .gregorian).date(from: components) {
+        result["due"] = iso.string(from: due)
+        result["timeZone"] = components.timeZone?.identifier ?? "floating"
+    }
+    result["alarms"] = (reminder.alarms ?? []).compactMap { $0.absoluteDate.map { iso.string(from: $0) } }
+    return result
+}
+func fetchReminders(_ calendars: [EKCalendar]) -> [EKReminder] {
+    var fetched: [EKReminder]? = nil
+    var finished = false
+    store.fetchReminders(matching: store.predicateForReminders(in: calendars)) { result in
+        DispatchQueue.main.async { fetched = result; finished = true }
+    }
+    let deadline = Date().addingTimeInterval(30)
+    while !finished && Date() < deadline { _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
+    guard finished, let fetched else { fail("Reminders could not be fetched. No change was made.") }
+    return fetched
 }
 let command = args.first ?? "help"
 if command == "help" {
@@ -26,28 +46,69 @@ if command == "help" {
     CalendarHelper status
     CalendarHelper calendars
     CalendarHelper events [START END] [CALENDAR_ID]
-    CalendarHelper create CALENDAR_ID TITLE START END
+    CalendarHelper create CALENDAR_ID TITLE START END [LOCATION] [NOTES]
     CalendarHelper update EVENT_ID ORIGINAL_START START END [TITLE]
+    CalendarHelper reminders-status
+    CalendarHelper reminder-lists
+    CalendarHelper reminders LIST_ID
+    CalendarHelper create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
     Dates: YYYY-MM-DD or ISO 8601 with timezone. Updates affect this occurrence only.
     """); exit(0)
 }
-if command == "status" {
-    emit(["authorizationStatus": EKEventStore.authorizationStatus(for: .event).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: .event) == .fullAccess]); exit(0)
+let reminderCommands = ["reminders-status", "reminder-lists", "reminders", "create-reminder"]
+let entity: EKEntityType = reminderCommands.contains(command) ? .reminder : .event
+if command == "status" || command == "reminders-status" {
+    emit(["authorizationStatus": EKEventStore.authorizationStatus(for: entity).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: entity) == .fullAccess]); exit(0)
 }
-guard ["calendars", "events", "create", "update"].contains(command) else { fail("Unknown command. Run help.") }
-if command == "create" && args.count != 5 { fail("Usage: create CALENDAR_ID TITLE START END") }
+guard (["calendars", "events", "create", "update"] + reminderCommands).contains(command) else { fail("Unknown command. Run help.") }
+if command == "create" && !(5...7).contains(args.count) { fail("Usage: create CALENDAR_ID TITLE START END [LOCATION] [NOTES]") }
 if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: update EVENT_ID ORIGINAL_START START END [TITLE]") }
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
-if EKEventStore.authorizationStatus(for: .event) != .fullAccess {
+if command == "reminders" && args.count != 2 { fail("Usage: reminders LIST_ID") }
+if command == "create-reminder" && !(4...6).contains(args.count) { fail("Usage: create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]") }
+if command == "create-reminder" {
+    guard !args[2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
+    guard iso.date(from: args[3]) != nil else { fail("Reminder due time requires an ISO 8601 timestamp with timezone.") }
+    if args.count == 6 && TimeZone(identifier: args[5]) == nil { fail("Unknown reminder time zone.") }
+}
+if EKEventStore.authorizationStatus(for: entity) != .fullAccess {
     var finished = false; var granted = false; var problem: String?
-    store.requestFullAccessToEvents { allowed, error in
+    let completion: EKEventStoreRequestAccessCompletionHandler = { allowed, error in
         DispatchQueue.main.async { granted = allowed; problem = error?.localizedDescription; finished = true }
     }
+    if entity == .reminder { store.requestFullAccessToReminders(completion: completion) }
+    else { store.requestFullAccessToEvents(completion: completion) }
     let deadline = Date().addingTimeInterval(180)
     while !finished && Date() < deadline { _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1)) }
-    guard finished && granted else { fail(problem ?? "Calendar access was not granted. Allow Calendar access for this helper or its host in System Settings > Privacy & Security > Calendars, then retry.") }
+    let kind = entity == .reminder ? "Reminders" : "Calendars"
+    guard finished && granted else { fail(problem ?? "\(kind) access was not granted. Allow access for this helper or its host in System Settings > Privacy & Security > \(kind), then retry.") }
 }
 switch command {
+case "reminder-lists":
+    emit(store.calendars(for: .reminder).map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "writable": $0.allowsContentModifications] as [String: Any] })
+case "reminders":
+    guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder) else { fail("Reminder list not found.") }
+    let reminders = fetchReminders([list])
+    emit(["count": reminders.count, "reminders": reminders.map(reminderData)])
+case "create-reminder":
+    let due = date(args[3])
+    guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder), list.allowsContentModifications else { fail("Reminder list not found or not writable.") }
+    // Suppress an exact repeat after an uncertain save; notes distinguish same-named homework for different courses.
+    let notes = args.count >= 5 ? args[4] : ""
+    if let existing = fetchReminders([list]).first(where: { reminder in
+        guard reminder.title == args[2], (reminder.notes ?? "") == notes, let components = reminder.dueDateComponents, let existingDue = Calendar(identifier: .gregorian).date(from: components) else { return false }
+        return abs(existingDue.timeIntervalSince(due)) < 1
+    }) {
+        var result = reminderData(existing); result["alreadyExists"] = true; emit(result); break
+    }
+    var gregorian = Calendar(identifier: .gregorian)
+    gregorian.timeZone = args.count == 6 ? TimeZone(identifier: args[5])! : .current
+    var components = gregorian.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
+    components.calendar = gregorian; components.timeZone = gregorian.timeZone
+    let reminder = EKReminder(eventStore: store)
+    reminder.calendar = list; reminder.title = args[2]; reminder.notes = notes
+    reminder.dueDateComponents = components; reminder.addAlarm(EKAlarm(absoluteDate: due))
+    do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
 case "calendars":
     emit(store.calendars(for: .event).map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "writable": $0.allowsContentModifications] as [String: Any] })
 case "events":
@@ -61,6 +122,8 @@ case "events":
 case "create":
     let start = date(args[3]); let end = date(args[4]); guard end > start else { fail("End must be after start.") }
     let e = EKEvent(eventStore: store); e.calendar = calendar(args[1]); e.title = args[2]; e.startDate = start; e.endDate = end
+    if args.count >= 6 { e.location = args[5] }
+    if args.count >= 7 { e.notes = args[6] }
     do { try store.save(e, span: .thisEvent, commit: true); emit(eventData(e)) } catch { fail(error.localizedDescription) }
 case "update":
     let original = date(args[2]); let start = date(args[3]); let end = date(args[4]); guard end > start else { fail("End must be after start.") }

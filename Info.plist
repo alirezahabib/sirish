@@ -8,4 +8,6 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>Read your calendar events and make calendar changes you request through Codex.</string>
 <key>NSCalendarsUsageDescription</key><string>Read your calendar events and make calendar changes you request through Codex.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Read your reminder lists and create reminders you request through Codex.</string>
+<key>NSRemindersUsageDescription</key><string>Read your reminder lists and create reminders you request through Codex.</string>
 </dict></plist>

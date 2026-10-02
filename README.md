@@ -22,6 +22,21 @@ Ask for a calendar read or edit in this existing local Codex chat. The assistant
 
 List calendars and query a narrow event range before changing anything. Event creation requires a writable calendar. Dates should include timezone offsets, and query ends are exclusive. Updates affect one timed occurrence without attendees, using its fresh ID and original start. Deletion, invitations, all-day edits and entire-series edits are unsupported. Verify after a change. Check for duplicates before retrying an uncertain creation.
 
+## Reminders
+
+The same on-demand helper now reads Reminders lists and creates timed reminders:
+
+```sh
+./calendar-helper reminders-status
+./calendar-helper reminder-lists
+./calendar-helper reminders LIST_ID
+./calendar-helper create-reminder LIST_ID TITLE 2026-10-13T10:00:00-07:00 'Notes' America/Los_Angeles
+```
+
+macOS requires separate Reminders permission. A timed creation sets both the due date and an alert at that time. The optional named time zone defaults to the Mac's time zone. An exact repeat with the same list, title, due time and notes returns the existing reminder rather than creating a duplicate. Reads include completed reminders so callers can distinguish prior homework.
+
+EventKit exposes lists and reminders, but not Reminders app sections or subtask relationships. A reminder's title is not its section name. Section assignment is not supported by this helper. The publisher wants direct-tool operations only, with no Accessibility/UI fallback. When section placement is requested, explain this limitation; do not claim an unsectioned reminder has been assigned to a course section.
+
 ## Retained development sources
 
 `server.py`, `start-mcp.sh` and `setup-plugin.sh` retain the optional local MCP implementation for explicit development use; it is not installed as a persistent service. `cloud/` and `companion.py` retain the previous hosted experiment's source. Keeping source files does not run them. The hosted Site and its server-side pairing record have not been deleted; the removed local credential and stopped companion prevent it from accessing this Mac. Use **Disconnect my Mac** on the old connection page to remove the server-side pairing as well.
