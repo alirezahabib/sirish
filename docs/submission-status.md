@@ -1,3 +1,11 @@
+# Hosted submission retired
+
+On October 2, 2026, the publisher switched to direct, on-demand local commands in this chat. Public submission work is discontinued. The polling companion was stopped and its local credential removed. No personal skill or local plugin was installed; the personal skill briefly created during the transition was removed at the publisher's request. A local read returned four events for October 2 and the helper exited; no calendar processes remained afterward.
+
+The hosted Site and server-side pairing record have not been deleted. They cannot access this Mac without a running, authenticated companion. The old ZIP and the record below are historical drafts, not an active submission.
+
+---
+
 # Mac Calendar Helper: public submission preparation
 
 ## Confirmed by the publisher

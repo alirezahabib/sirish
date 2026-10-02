@@ -1,32 +1,29 @@
 # Local Calendar Helper
 
-Uses Apple's EventKit API to access calendars configured on this Mac. iCloud calendars are accessed through macOS's existing account and sync setup; no Apple Account password is needed by this helper.
+Runs on demand through Apple's EventKit API to access calendars configured on this Mac. Each command returns JSON and exits. No background companion, polling service, network listener, hosted calendar relay, or pairing is required. The previously running cloud companion has been stopped and its local credential removed.
 
-Requires macOS 14 or later and Xcode Command Line Tools (`xcode-select --install`). After cloning, run `./build.sh`, then `./calendar-helper help` for commands. The first read asks macOS for full Calendar access because Apple requires full access to read existing events. If denied, enable access for Calendar Helper or its host under System Settings → Privacy & Security → Calendars.
+Calendar requests execute locally. Requested event details may enter your Codex/ChatGPT conversation, which the publisher permits. Existing iCloud calendar sync is still handled by macOS and Apple. This does not mean the AI model or iCloud sync runs offline.
 
-Commands return JSON with calendar and event identifiers. List calendars, then query a short event range before changing an event. Date-only inputs mean local midnight; timestamps require an explicit timezone. Queries use an exclusive end boundary. Read-only subscribed calendars cannot be edited. Updates require the original occurrence start from the event query and affect one occurrence and currently support timed events without attendees. The helper does not delete events.
+Requires macOS 14 or later and Xcode Command Line Tools. Build with `./build.sh`. The direct helper needs neither Python nor the MCP SDK. Calendar access is already granted on the publisher's Mac; a new installation may prompt for permission.
 
-Examples:
+## Use in this chat
+
+Ask for a calendar read or edit in this existing local Codex chat. The assistant calls `/Users/alireza/Projects/calendar-helper/calendar-helper` directly for that request and lets it exit. No personal skill or new plugin connection is installed. A cloud-only chat cannot invoke a local Mac command directly.
+
+## Commands
 
 ```sh
+./calendar-helper status
 ./calendar-helper calendars
-./calendar-helper events 2026-10-01 2026-10-08
+./calendar-helper events 2026-10-02T00:00:00-07:00 2026-10-03T00:00:00-07:00
 ./calendar-helper create CALENDAR_ID 'Focus time' 2026-10-02T09:00:00-07:00 2026-10-02T10:00:00-07:00
-./calendar-helper update EVENT_ID 2026-10-02T09:00:00-07:00 2026-10-02T11:00:00-07:00 2026-10-02T12:00:00-07:00
+./calendar-helper update EVENT_ID ORIGINAL_START 2026-10-02T11:00:00-07:00 2026-10-02T12:00:00-07:00
 ```
 
-For future Codex chats, provide this folder's path and ask Codex to use the helper. No MCP connection has been installed. Only make changes explicitly requested by the user; query events again after a change to verify the saved result. Event identifiers may change after sync or recurrence edits, so refresh the query when needed. Creating the same event twice creates two events; check for existing events before retrying a create.
+List calendars and query a narrow event range before changing anything. Event creation requires a writable calendar. Dates should include timezone offsets, and query ends are exclusive. Updates affect one timed occurrence without attendees, using its fresh ID and original start. Deletion, invitations, all-day edits and entire-series edits are unsupported. Verify after a change. Check for duplicates before retrying an uncertain creation.
 
-Source is in `main.swift`. `Info.plist` declares calendar access usage descriptions, and `build.sh` builds and signs the local app. Compiled apps are excluded from Git; rebuild locally after cloning. Rebuilding or relocating the app may cause macOS to request permission again.
+## Retained development sources
 
-## Plugin development
+`server.py`, `start-mcp.sh` and `setup-plugin.sh` retain the optional local MCP implementation for explicit development use; it is not installed as a persistent service. `cloud/` and `companion.py` retain the previous hosted experiment's source. Keeping source files does not run them. The hosted Site and its server-side pairing record have not been deleted; the removed local credential and stopped companion prevent it from accessing this Mac. Use **Disconnect my Mac** on the old connection page to remove the server-side pairing as well.
 
-The project now includes five MCP tools in `server.py`, a portable local `plugin.json`/`mcp.json`, and a Mac companion for the Sites relay. Run `./setup-plugin.sh` to install the pinned SDK and build the native helper, then `./start-mcp.sh` in a host supporting local stdio MCP. No calendar data is stored in this repository.
-
-For the hosted companion, visit the deployed service's `/connect` page. Run `.venv/bin/python companion.py pair --server YOUR_VERIFIED_HTTPS_SITE_ORIGIN` and approve pairing in your browser. Pairing defaults to read-only; add `--allow-writes` to allow requested event creation/rescheduling. Run `.venv/bin/python companion.py run` and keep the Mac awake. Tokens are kept only in ignored `.runtime/companion.json` with permissions `0600`. Disconnect from the connection page to revoke pairing; `companion.py forget` only removes the local token.
-
-`cloud/` contains the self-contained Sites relay source, Drizzle schema and migrations, fixture tests, icons, and a development companion source download. The Sites Git checkout used for deployment is separate from this GitHub repository. Changes to cloud code must be synchronized into that checkout before the Sites source-push/save/deploy flow. No private plugin duplicate should be created: use Sites' provisioned canonical plugin.
-
-This is a development release. Public directory submission remains pending identity verification, finalized policy/terms, a real recorded demo, review-case execution in ChatGPT, and OpenAI approval. See `docs/submission-status.md` for the preparation record.
-
-Tests: `.venv/bin/python -m unittest discover -s tests`; `PYTHONPATH=. .venv/bin/python tests/check_mcp.py` performs real read-only Calendar calls. `cloud/scripts/test-relay.mjs` runs fixture checks against an in-memory SQLite adapter after the relay build; it does not change real calendar events.
+Public store submission is no longer being pursued for this setup. The existing submission ZIP is a historical draft of the hosted experiment.
