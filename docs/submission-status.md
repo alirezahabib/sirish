@@ -17,6 +17,7 @@
 - Unit tests verify occurrence targeting, literal argument handling, validation before writes, and permission errors.
 - Hosted relay source with authenticated per-user routing and an outbound-only Mac companion. No Apple Account password is requested.
 - Fixture tests passed for pairing, identity requirements, account isolation, read-only enforcement, unsupported tools, timezone validation, no replay of claimed operations, consumption cleanup, expiry and disconnection.
+- Authenticated hosted plugin read calls succeeded on October 2, 2026: full Calendar access, 13 calendars, and 4 events for October 2 in America/Los_Angeles.
 - Real calendar creation/rescheduling has not been tested. No real calendar edits were performed while preparing this plugin.
 
 ## Listing draft
@@ -59,7 +60,7 @@ The Computer plugin may perform the visible walkthrough if the publisher wants i
 
 1. Finalize privacy policy and terms: current hosted copies are clearly labeled development drafts. Confirm the provider/log/backups wording and final terms decisions. Do not describe drafts as finalized policies.
 2. Verify the actual public product, support, privacy and terms URLs and finalized content.
-3. Pair a real companion, install Sites' canonical plugin, and verify real read behavior through the authenticated ChatGPT connection.
+3. Completed: real Mac paired, canonical plugin connected, authenticated Calendar permission, calendar listing and event listing verified. Synthetic review-case execution remains pending.
 4. Record and verify the real demo URL, and run the five positive/three negative cases against the saved submission version with synthetic data.
 5. Verify the developer identity/domain and supported publication organization/project in the portal. The authorized developer must complete legal/policy attestations.
 6. Upload through a submission path preserving Sites' canonical App ownership. Do not create a duplicate private plugin with Plugin Creator. Draft upload, review submission, approval and publication are separate states.
@@ -74,6 +75,6 @@ Canonical Sites app plugin: plugin_asdk_app_sites_d7dacce1119c81919b1ddbab5b1d4e
 
 Product and support pages were fetched and their publisher content checked. Privacy and terms pages were fetched but remain development drafts. Unauthenticated direct MCP requests return HTTP 401 at the Sites OAuth boundary, as expected. This does not establish authenticated tool-call success.
 
-The Mac companion is locally configured to permit requested edits and now reports paired and online. The publisher confirmed the canonical plugin is installed and connected. Its tool surface is not yet exposed to this executing conversation, so real authenticated ChatGPT tool calls have not been verified. Plugin Creator's account archive editor cannot edit this app-backed plugin, so public submission must use a portal path that preserves the canonical App ownership.
+The Mac companion is locally configured to permit requested edits and now reports paired and online. The publisher confirmed the canonical plugin is installed and connected. Its tools are now exposed here. On October 2, 2026, real authenticated hosted calls returned full Calendar access, 13 calendars and 4 events for October 2 (America/Los_Angeles). No calendar writes were performed. These read checks do not replace the full synthetic review-case suite. Plugin Creator's account archive editor cannot edit this app-backed plugin, so public submission must use a portal path that preserves the canonical App ownership.
 
 The public-preparation ZIP has been inspected: five positive/three negative review cases, a real remote MCP URL, light/dark square PNGs, no App bindings or secrets. It remains a draft, not submission-ready, because final policies, a real recording URL, authenticated review-case execution, and verified developer/portal requirements remain outstanding.
