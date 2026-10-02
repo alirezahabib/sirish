@@ -1,3 +1,11 @@
 .DS_Store
 *.app/
 .build/
+.venv/
+__pycache__/
+*.pyc
+dist/
+.runtime/
+cloud/node_modules/
+cloud/.sites-runtime/
+cloud/.git/

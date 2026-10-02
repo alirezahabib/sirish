@@ -1,0 +1,182 @@
+[
+  {
+    "name": "calendar_access_status",
+    "description": "Check existing Calendar permission without requesting it or reading events.",
+    "inputSchema": {
+      "properties": {},
+      "title": "calendar_access_statusArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "calendar_access_statusDictOutput",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_calendars",
+    "description": "List calendar IDs, titles, sources and writability on this Mac. May request macOS permission.",
+    "inputSchema": {
+      "properties": {},
+      "title": "list_calendarsArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "list_calendarsDictOutput",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_events",
+    "description": "List events overlapping [start, end), up to 366 days. Use ISO 8601 timestamps with timezone offsets. Optionally restrict to a calendar ID from list_calendars. Returns occurrence start, event ID, title, end, calendar ID, all-day and recurrence flags.",
+    "inputSchema": {
+      "properties": {
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string"
+        },
+        "calendar_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Calendar Id"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "title": "list_eventsArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "list_eventsDictOutput",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_event",
+    "description": "Create a timed event in an explicitly selected writable calendar. Start/end require timezone offsets. Only call for a user-requested creation. Search for an existing event before retries: creation is not idempotent. No invites or recurring-series creation.",
+    "inputSchema": {
+      "properties": {
+        "calendar_id": {
+          "title": "Calendar Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string"
+        }
+      },
+      "required": [
+        "calendar_id",
+        "title",
+        "start",
+        "end"
+      ],
+      "title": "create_eventArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "create_eventDictOutput",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "reschedule_event",
+    "description": "Move one timed occurrence without attendees; optionally rename it. Use event_id and original_start returned by a fresh list_events query to identify the occurrence. All timestamps require timezone offsets. Only call for the user's requested edit; never update an entire series. Requery afterward. All-day events and meetings with attendees are unsupported.",
+    "inputSchema": {
+      "properties": {
+        "event_id": {
+          "title": "Event Id",
+          "type": "string"
+        },
+        "original_start": {
+          "title": "Original Start",
+          "type": "string"
+        },
+        "start": {
+          "title": "Start",
+          "type": "string"
+        },
+        "end": {
+          "title": "End",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        }
+      },
+      "required": [
+        "event_id",
+        "original_start",
+        "start",
+        "end"
+      ],
+      "title": "reschedule_eventArguments",
+      "type": "object"
+    },
+    "outputSchema": {
+      "additionalProperties": true,
+      "title": "reschedule_eventDictOutput",
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  }
+]

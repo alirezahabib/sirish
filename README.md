@@ -18,3 +18,15 @@ Examples:
 For future Codex chats, provide this folder's path and ask Codex to use the helper. No MCP connection has been installed. Only make changes explicitly requested by the user; query events again after a change to verify the saved result. Event identifiers may change after sync or recurrence edits, so refresh the query when needed. Creating the same event twice creates two events; check for existing events before retrying a create.
 
 Source is in `main.swift`. `Info.plist` declares calendar access usage descriptions, and `build.sh` builds and signs the local app. Compiled apps are excluded from Git; rebuild locally after cloning. Rebuilding or relocating the app may cause macOS to request permission again.
+
+## Plugin development
+
+The project now includes five MCP tools in `server.py`, a portable local `plugin.json`/`mcp.json`, and a Mac companion for the Sites relay. Run `./setup-plugin.sh` to install the pinned SDK and build the native helper, then `./start-mcp.sh` in a host supporting local stdio MCP. No calendar data is stored in this repository.
+
+For the hosted companion, visit the deployed service's `/connect` page. Run `.venv/bin/python companion.py pair --server YOUR_VERIFIED_HTTPS_SITE_ORIGIN` and approve pairing in your browser. Pairing defaults to read-only; add `--allow-writes` to allow requested event creation/rescheduling. Run `.venv/bin/python companion.py run` and keep the Mac awake. Tokens are kept only in ignored `.runtime/companion.json` with permissions `0600`. Disconnect from the connection page to revoke pairing; `companion.py forget` only removes the local token.
+
+`cloud/` contains the self-contained Sites relay source, Drizzle schema and migrations, fixture tests, icons, and a development companion source download. The Sites Git checkout used for deployment is separate from this GitHub repository. Changes to cloud code must be synchronized into that checkout before the Sites source-push/save/deploy flow. No private plugin duplicate should be created: use Sites' provisioned canonical plugin.
+
+This is a development release. Public directory submission remains pending identity verification, finalized policy/terms, a real recorded demo, review-case execution in ChatGPT, and OpenAI approval. See `docs/submission-status.md` for the preparation record.
+
+Tests: `.venv/bin/python -m unittest discover -s tests`; `PYTHONPATH=. .venv/bin/python tests/check_mcp.py` performs real read-only Calendar calls. `cloud/scripts/test-relay.mjs` runs fixture checks against an in-memory SQLite adapter after the relay build; it does not change real calendar events.
