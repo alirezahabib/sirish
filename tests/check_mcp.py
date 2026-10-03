@@ -14,7 +14,7 @@ async def main():
         async with ClientSession(read, write) as session:
             await session.initialize()
             listed = await session.list_tools()
-            assert len(listed.tools) == 18
+            assert len(listed.tools) == 74
             for tool in listed.tools:
                 assert tool.annotations is not None
                 for field in ("readOnlyHint", "destructiveHint", "openWorldHint"):
@@ -31,13 +31,19 @@ async def main():
             assert not notes.isError and notes.structuredContent["accounts"]
             mail = await session.call_tool("list_mail_accounts", {})
             assert not mail.isError and mail.structuredContent["accounts"]
+            contacts = await session.call_tool("list_contacts", {"limit":1})
+            assert not contacts.isError and contacts.structuredContent["contacts"]
+            music = await session.call_tool("music_state", {})
+            assert not music.isError
+            playlists = await session.call_tool("list_music_playlists", {})
+            assert not playlists.isError
             events = await session.call_tool("list_events", {"start": "2026-10-01T00:00:00-07:00", "end": "2026-10-08T00:00:00-07:00"})
             assert not events.isError
             invalid = await session.call_tool("list_events", {"start": "2026-10-02T09:00:00", "end": "2026-10-02T10:00:00"})
             assert invalid.isError
             unknown = await session.call_tool("delete_event", {"event_id": "fixture"})
             assert unknown.isError
-            print(json.dumps({"tools": len(listed.tools), "calendars": len(calendars.structuredContent["calendars"]), "reminder_lists": len(lists.structuredContent["lists"]), "notes_accounts": len(notes.structuredContent["accounts"]), "mail_accounts": len(mail.structuredContent["accounts"]), "events": events.structuredContent["count"], "invalid_input_rejected": True, "unsupported_deletion_rejected": True}))
+            print(json.dumps({"tools": len(listed.tools), "calendars": len(calendars.structuredContent["calendars"]), "reminder_lists": len(lists.structuredContent["lists"]), "notes_accounts": len(notes.structuredContent["accounts"]), "mail_accounts": len(mail.structuredContent["accounts"]), "contacts":contacts.structuredContent["total"], "music_playlists":len(playlists.structuredContent["playlists"]), "events": events.structuredContent["count"], "invalid_input_rejected": True, "unsupported_deletion_rejected": True}))
 
 
 asyncio.run(main())

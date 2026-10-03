@@ -2,7 +2,7 @@
 set -euo pipefail
 task_root="${0:A:h}"
 if (( $# == 0 )); then
-    print 'Usage: open-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND'
+    print 'Usage: open-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND | contacts COMMAND | music COMMAND'
     exit 0
 fi
 case "$1" in
@@ -24,8 +24,8 @@ case "$1" in
         shift
         exec "$task_root/calendar-helper" "$task_command" "$@"
         ;;
-    notes|mail)
+    notes|mail|contacts|music)
         exec "$task_root/apple-apps" "$@"
         ;;
-    *) print -u2 'Choose calendar, reminders, notes, or mail.'; exit 1 ;;
+    *) print -u2 'Choose calendar, reminders, notes, mail, contacts or music.'; exit 1 ;;
 esac
