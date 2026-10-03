@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "open-siri": {
-      "command": "/ABSOLUTE/PATH/TO/open-siri/start-mcp.sh",
+    "sirish": {
+      "command": "/ABSOLUTE/PATH/TO/sirish/start-mcp.sh",
       "args": []
     }
   }

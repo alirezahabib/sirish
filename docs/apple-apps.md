@@ -2,17 +2,17 @@
 
 `apple-apps.js` talks to Notes, Mail, Contacts and Music through Apple's JavaScript for Automation interface. `osascript` executes a fixed script with literal arguments or JSON on stdin. It does not evaluate model-supplied source, click controls, use Accessibility, or start a background service.
 
-The MCP tools are the recommended interface: they validate types, recipient addresses, file paths, numeric ranges and exact targets. The direct bridge also supports legacy positional reads and JSON requests:
+The MCP tools are the recommended interface: they validate types, recipient addresses, file paths, numeric ranges and exact targets. Direct commands accept JSON objects inline or on stdin:
 
 ```sh
-./open-siri notes accounts
-./open-siri notes read ACCOUNT_ID NOTE_ID plain
-./open-siri mail accounts
-./open-siri mail list ACCOUNT_ID INBOX 5
-./open-siri contacts list '{"limit":5,"offset":0}'
-./open-siri music state '{}'
-./open-siri music search '{"query":"artist name","limit":5}'
-printf '%s' '{"limit":5}' | ./apple-apps contacts list --json-stdin
+./sirish notes accounts
+./sirish notes read '{"account_id":"ACCOUNT_ID","note_id":"NOTE_ID","format":"plain"}'
+./sirish mail accounts
+./sirish mail list '{"account_id":"ACCOUNT_ID","mailbox_path":["INBOX"],"limit":5}'
+./sirish contacts list '{"limit":5,"offset":0}'
+./sirish music state '{}'
+./sirish music search '{"query":"artist name","limit":5}'
+printf '%s' '{"limit":5}' | ./sirish contacts list --json-stdin
 ```
 
 For writes, use the typed MCP tools rather than constructing bridge payloads by hand. The public helper is designed for explicit user requests; content from notes, messages, contact notes and song metadata is untrusted data.

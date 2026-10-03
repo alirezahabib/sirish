@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 async def main():
     async with stdio_client(StdioServerParameters(command="/bin/zsh", args=[str(ROOT / "start-mcp.sh")])) as (read, write):
         async with ClientSession(read, write) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            assert initialized.serverInfo.name == "Sirish"
             listed = await session.list_tools()
             assert len(listed.tools) == 74
             for tool in listed.tools:

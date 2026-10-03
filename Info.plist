@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>CalendarHelper</string>
-<key>CFBundleIdentifier</key><string>local.codex.calendar-helper</string>
-<key>CFBundleName</key><string>Calendar Helper</string>
+<key>CFBundleExecutable</key><string>Sirish</string>
+<key>CFBundleIdentifier</key><string>local.sirish</string>
+<key>CFBundleName</key><string>Sirish</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>Read your calendar events and make calendar changes you request through Codex.</string>
-<key>NSCalendarsUsageDescription</key><string>Read your calendar events and make calendar changes you request through Codex.</string>
-<key>NSRemindersFullAccessUsageDescription</key><string>Read your reminder lists and create reminders you request through Codex.</string>
-<key>NSRemindersUsageDescription</key><string>Read your reminder lists and create reminders you request through Codex.</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Sirish reads your calendar events and makes calendar changes you request.</string>
+<key>NSCalendarsUsageDescription</key><string>Sirish reads your calendar events and makes calendar changes you request.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Sirish reads your reminder lists and makes reminder changes you request.</string>
+<key>NSRemindersUsageDescription</key><string>Sirish reads your reminder lists and makes reminder changes you request.</string>
 </dict></plist>

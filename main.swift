@@ -43,16 +43,16 @@ func fetchReminders(_ calendars: [EKCalendar]) -> [EKReminder] {
 let command = args.first ?? "help"
 if command == "help" {
     print("""
-    CalendarHelper status
-    CalendarHelper calendars
-    CalendarHelper events [START END] [CALENDAR_ID]
-    CalendarHelper create CALENDAR_ID TITLE START END [LOCATION] [NOTES]
-    CalendarHelper update EVENT_ID ORIGINAL_START START END [TITLE]
-    CalendarHelper reminders-status
-    CalendarHelper reminder-lists
-    CalendarHelper reminders LIST_ID
-    CalendarHelper create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
-    CalendarHelper rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]
+    Sirish status
+    Sirish calendars
+    Sirish events [START END] [CALENDAR_ID]
+    Sirish create CALENDAR_ID TITLE START END [LOCATION] [NOTES]
+    Sirish update EVENT_ID ORIGINAL_START START END [TITLE]
+    Sirish reminders-status
+    Sirish reminder-lists
+    Sirish reminders LIST_ID
+    Sirish create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+    Sirish rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]
     Dates: YYYY-MM-DD or ISO 8601 with timezone. Updates affect this occurrence only.
     """); exit(0)
 }

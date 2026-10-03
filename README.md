@@ -1,8 +1,8 @@
-# Open Siri
+# Sirish (Open Siri)
 
 A local MCP server that lets MCP-compatible AI clients work with native Mac apps. The goal is to make Siri-like app capabilities available across AI models through an open, standard interface.
 
-Open Siri currently exposes **74 tools** for Calendar, Reminders, Apple Notes, Mail, Contacts and Music. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
+Sirish currently exposes **74 tools** for Calendar, Reminders, Apple Notes, Mail, Contacts and Music. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
 
 | App | Current capabilities |
 | --- | --- |
@@ -19,9 +19,11 @@ Capabilities cover the native interfaces available to this bridge. App features 
 
 Requires **macOS 14+**, **Python 3.10+**, and **Xcode Command Line Tools**. If needed, install the command line tools with `xcode-select --install`.
 
+The repository is currently private; cloning requires a GitHub account with access.
+
 ```sh
-git clone https://github.com/alirezahabib/open-siri.git
-cd open-siri
+git clone https://github.com/alirezahabib/sirish.git
+cd sirish
 ./setup.sh
 ```
 
@@ -34,8 +36,8 @@ Add the following to a client that supports **local stdio MCP**, replacing the p
 ```json
 {
   "mcpServers": {
-    "open-siri": {
-      "command": "/ABSOLUTE/PATH/TO/open-siri/start-mcp.sh",
+    "sirish": {
+      "command": "/ABSOLUTE/PATH/TO/sirish/start-mcp.sh",
       "args": []
     }
   }
@@ -51,21 +53,21 @@ macOS prompts separately for Calendar and Reminders access. Notes, Mail, Contact
 Without MCP, run the same helpers on demand:
 
 ```sh
-./open-siri calendar calendars
-./open-siri calendar events START END [CALENDAR_ID]
-./open-siri reminders lists
-./open-siri reminders create LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
-./open-siri reminders rename LIST_ID REMINDER_ID TITLE [NOTES]
-./open-siri notes accounts
-./open-siri notes list ACCOUNT_ID 10
-./open-siri notes read ACCOUNT_ID NOTE_ID plain
-./open-siri mail accounts
-./open-siri mail mailboxes ACCOUNT_ID
-./open-siri mail list ACCOUNT_ID MAILBOX_NAME 5
-./open-siri mail read ACCOUNT_ID MAILBOX_NAME MESSAGE_ID
+./sirish calendar calendars
+./sirish calendar events START END [CALENDAR_ID]
+./sirish reminders lists
+./sirish reminders create LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+./sirish reminders rename LIST_ID REMINDER_ID TITLE [NOTES]
+./sirish notes accounts
+./sirish notes list '{"account_id":"ACCOUNT_ID","limit":10}'
+./sirish notes read '{"account_id":"ACCOUNT_ID","note_id":"NOTE_ID","format":"plain"}'
+./sirish mail accounts
+./sirish mail mailboxes '{"account_id":"ACCOUNT_ID"}'
+./sirish mail list '{"account_id":"ACCOUNT_ID","mailbox_path":["INBOX"],"limit":5}'
+./sirish mail read '{"account_id":"ACCOUNT_ID","mailbox_path":["INBOX"],"message_id":123}'
 ```
 
-For example, `./open-siri music state` reads playback state and `./open-siri contacts list` lists people. The native `calendar-helper` and `apple-apps` commands are also available. See [Calendar and Reminders](docs/calendar-helper.md) and [Notes, Mail, Contacts and Music](docs/apple-apps.md).
+For example, `./sirish music state` reads playback state and `./sirish contacts list` lists people. Notes, Mail, Contacts and Music accept a JSON object or `--json-stdin` for arguments. See [Calendar and Reminders](docs/calendar-reminders.md) and [Notes, Mail, Contacts and Music](docs/apple-apps.md).
 
 ## Data and behavior
 

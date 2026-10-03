@@ -18,7 +18,7 @@ def passed(app):
 
 
 def main():
-    name="Open Siri verification "+str(uuid.uuid4())[:12]
+    name="Sirish verification "+str(uuid.uuid4())[:12]
     cleanup=[]
     mail_account=None
     try:
@@ -75,9 +75,9 @@ def main():
 
         account=tools.run("mail","accounts")["accounts"][0]["id"]
         mail_account=account
-        with tempfile.TemporaryDirectory(prefix="open-siri-fixture-") as directory:
+        with tempfile.TemporaryDirectory(prefix="sirish-fixture-") as directory:
             attachment=Path(directory)/"fixture.txt"
-            attachment.write_text("Open Siri fixture",encoding="utf-8")
+            attachment.write_text("Sirish fixture",encoding="utf-8")
             draft=tools.create_mail_draft(account,name,"initial body",["fixture@example.invalid"],attachments=[str(attachment)])
             try:
                 draft=tools.edit_mail_draft(account,draft["id"],tools.DraftFields(body="updated body",cc=["cc@example.invalid"]))

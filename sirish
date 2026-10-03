@@ -2,13 +2,13 @@
 set -euo pipefail
 task_root="${0:A:h}"
 if (( $# == 0 )); then
-    print 'Usage: open-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND | contacts COMMAND | music COMMAND'
+    print 'Usage: sirish calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND | contacts COMMAND | music COMMAND'
     exit 0
 fi
 case "$1" in
     calendar)
         shift
-        exec "$task_root/calendar-helper" "$@"
+        exec "$task_root/Sirish.app/Contents/MacOS/Sirish" "$@"
         ;;
     reminders)
         shift
@@ -22,10 +22,10 @@ case "$1" in
             *) print -u2 'Unknown Reminders command.'; exit 1 ;;
         esac
         shift
-        exec "$task_root/calendar-helper" "$task_command" "$@"
+        exec "$task_root/Sirish.app/Contents/MacOS/Sirish" "$task_command" "$@"
         ;;
     notes|mail|contacts|music)
-        exec "$task_root/apple-apps" "$@"
+        exec /usr/bin/osascript -l JavaScript "$task_root/apple-apps.js" "$@"
         ;;
     *) print -u2 'Choose calendar, reminders, notes, mail, contacts or music.'; exit 1 ;;
 esac

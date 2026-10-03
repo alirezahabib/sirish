@@ -1,3 +1,0 @@
-#!/bin/zsh
-set -euo pipefail
-exec /usr/bin/osascript -l JavaScript "${0:A:h}/apple-apps.js" "$@"

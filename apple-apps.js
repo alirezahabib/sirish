@@ -417,22 +417,12 @@ function dispatch(appName, command, p) {
 }
 function run(argv) {
     var app=argv[0], cmd=argv[1], p={};
-    if (!cmd) throw new Error('Usage: apple-apps APP COMMAND JSON or legacy positional read arguments.');
+    if (!cmd || argv.length > 3) throw new Error('Usage: sirish APP COMMAND [JSON | --json-stdin].');
     if (argv[2]==='--json-stdin') {
         ObjC.import('Foundation');
         var data=$.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
         p=JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data,$.NSUTF8StringEncoding)));
-    } else if (argv[2] && argv[2][0]==='{') p=JSON.parse(argv[2]);
-    else if (app==='notes' || app==='mail') {
-        p.account_id=argv[2];
-        if (app==='notes') {
-            if(cmd==='list') p.limit=argv[3]===undefined ? 10:Number(argv[3]);
-            if(cmd==='read') {p.note_id=argv[3];p.format=argv[4]||'plain';}
-        } else {
-            p.mailbox=argv[3];
-            if(cmd==='list') p.limit=argv[4]===undefined ? 10:Number(argv[4]);
-            if(cmd==='read') p.message_id=Number(argv[4]);
-        }
-    }
+    } else if (argv[2] !== undefined) p=JSON.parse(argv[2]);
+    if (!p || Array.isArray(p) || typeof p !== 'object') throw new Error('Request must be a JSON object.');
     return JSON.stringify(dispatch(app,cmd,p));
 }
