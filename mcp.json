@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "better-siri": {
-      "command": "/ABSOLUTE/PATH/TO/better-siri/start-mcp.sh",
+    "open-siri": {
+      "command": "/ABSOLUTE/PATH/TO/open-siri/start-mcp.sh",
       "args": []
     }
   }

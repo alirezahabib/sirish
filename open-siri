@@ -2,7 +2,7 @@
 set -euo pipefail
 task_root="${0:A:h}"
 if (( $# == 0 )); then
-    print 'Usage: better-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND'
+    print 'Usage: open-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND'
     exit 0
 fi
 case "$1" in

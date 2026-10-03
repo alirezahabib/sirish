@@ -1,8 +1,8 @@
-# Better Siri
+# Open Siri
 
 A local MCP server that lets MCP-compatible AI clients work with native Mac apps. The goal is to make Siri-like app capabilities available across AI models through an open, standard interface.
 
-Better Siri currently exposes **18 tools** for Calendar, Reminders, Apple Notes and Mail. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
+Open Siri currently exposes **18 tools** for Calendar, Reminders, Apple Notes and Mail. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
 
 | App | Current capabilities |
 | --- | --- |
@@ -18,8 +18,8 @@ Notes and Mail are read-only in this version. This is an initial capability brid
 Requires **macOS 14+**, **Python 3.10+**, and **Xcode Command Line Tools**. If needed, install the command line tools with `xcode-select --install`.
 
 ```sh
-git clone https://github.com/alirezahabib/better-siri.git
-cd better-siri
+git clone https://github.com/alirezahabib/open-siri.git
+cd open-siri
 ./setup.sh
 ```
 
@@ -32,8 +32,8 @@ Add the following to a client that supports **local stdio MCP**, replacing the p
 ```json
 {
   "mcpServers": {
-    "better-siri": {
-      "command": "/ABSOLUTE/PATH/TO/better-siri/start-mcp.sh",
+    "open-siri": {
+      "command": "/ABSOLUTE/PATH/TO/open-siri/start-mcp.sh",
       "args": []
     }
   }
@@ -49,18 +49,18 @@ macOS prompts separately for Calendar and Reminders access. Notes and Mail can r
 Without MCP, run the same helpers on demand:
 
 ```sh
-./better-siri calendar calendars
-./better-siri calendar events START END [CALENDAR_ID]
-./better-siri reminders lists
-./better-siri reminders create LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
-./better-siri reminders rename LIST_ID REMINDER_ID TITLE [NOTES]
-./better-siri notes accounts
-./better-siri notes list ACCOUNT_ID 10
-./better-siri notes read ACCOUNT_ID NOTE_ID plain
-./better-siri mail accounts
-./better-siri mail mailboxes ACCOUNT_ID
-./better-siri mail list ACCOUNT_ID MAILBOX_NAME 5
-./better-siri mail read ACCOUNT_ID MAILBOX_NAME MESSAGE_ID
+./open-siri calendar calendars
+./open-siri calendar events START END [CALENDAR_ID]
+./open-siri reminders lists
+./open-siri reminders create LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+./open-siri reminders rename LIST_ID REMINDER_ID TITLE [NOTES]
+./open-siri notes accounts
+./open-siri notes list ACCOUNT_ID 10
+./open-siri notes read ACCOUNT_ID NOTE_ID plain
+./open-siri mail accounts
+./open-siri mail mailboxes ACCOUNT_ID
+./open-siri mail list ACCOUNT_ID MAILBOX_NAME 5
+./open-siri mail read ACCOUNT_ID MAILBOX_NAME MESSAGE_ID
 ```
 
 The native `calendar-helper` and `apple-apps` commands are also available. See [Calendar and Reminders](docs/calendar-helper.md) and [Notes and Mail](docs/apple-apps.md).
