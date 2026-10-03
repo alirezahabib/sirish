@@ -1,0 +1,31 @@
+#!/bin/zsh
+set -euo pipefail
+task_root="${0:A:h}"
+if (( $# == 0 )); then
+    print 'Usage: better-siri calendar COMMAND | reminders status|lists|list|create|rename | notes COMMAND | mail COMMAND'
+    exit 0
+fi
+case "$1" in
+    calendar)
+        shift
+        exec "$task_root/calendar-helper" "$@"
+        ;;
+    reminders)
+        shift
+        if (( $# == 0 )); then print -u2 'Specify a Reminders command.'; exit 1; fi
+        case "$1" in
+            status) task_command=reminders-status ;;
+            lists) task_command=reminder-lists ;;
+            list) task_command=reminders ;;
+            create) task_command=create-reminder ;;
+            rename) task_command=rename-reminder ;;
+            *) print -u2 'Unknown Reminders command.'; exit 1 ;;
+        esac
+        shift
+        exec "$task_root/calendar-helper" "$task_command" "$@"
+        ;;
+    notes|mail)
+        exec "$task_root/apple-apps" "$@"
+        ;;
+    *) print -u2 'Choose calendar, reminders, notes, or mail.'; exit 1 ;;
+esac

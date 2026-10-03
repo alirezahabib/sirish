@@ -6,6 +6,5 @@ __pycache__/
 *.pyc
 dist/
 .runtime/
-cloud/node_modules/
-cloud/.sites-runtime/
-cloud/.git/
+.env
+.env.*

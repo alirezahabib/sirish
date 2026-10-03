@@ -1,11 +1,8 @@
 {
-  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "mac-calendar": {
-      "type": "stdio",
-      "command": "/bin/zsh",
-      "args": ["${PLUGIN_ROOT}/start-mcp.sh"],
-      "cwd": "${PLUGIN_ROOT}"
+    "better-siri": {
+      "command": "/ABSOLUTE/PATH/TO/better-siri/start-mcp.sh",
+      "args": []
     }
   }
 }

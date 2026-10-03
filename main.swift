@@ -52,10 +52,11 @@ if command == "help" {
     CalendarHelper reminder-lists
     CalendarHelper reminders LIST_ID
     CalendarHelper create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+    CalendarHelper rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]
     Dates: YYYY-MM-DD or ISO 8601 with timezone. Updates affect this occurrence only.
     """); exit(0)
 }
-let reminderCommands = ["reminders-status", "reminder-lists", "reminders", "create-reminder"]
+let reminderCommands = ["reminders-status", "reminder-lists", "reminders", "create-reminder", "rename-reminder"]
 let entity: EKEntityType = reminderCommands.contains(command) ? .reminder : .event
 if command == "status" || command == "reminders-status" {
     emit(["authorizationStatus": EKEventStore.authorizationStatus(for: entity).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: entity) == .fullAccess]); exit(0)
@@ -66,6 +67,10 @@ if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: u
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
 if command == "reminders" && args.count != 2 { fail("Usage: reminders LIST_ID") }
 if command == "create-reminder" && !(4...6).contains(args.count) { fail("Usage: create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]") }
+if command == "rename-reminder" {
+    guard args.count == 4 || args.count == 5 else { fail("Usage: rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]") }
+    guard !args[3].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
+}
 if command == "create-reminder" {
     guard !args[2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
     guard iso.date(from: args[3]) != nil else { fail("Reminder due time requires an ISO 8601 timestamp with timezone.") }
@@ -84,6 +89,12 @@ if EKEventStore.authorizationStatus(for: entity) != .fullAccess {
     guard finished && granted else { fail(problem ?? "\(kind) access was not granted. Allow access for this helper or its host in System Settings > Privacy & Security > \(kind), then retry.") }
 }
 switch command {
+case "rename-reminder":
+    guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder), list.allowsContentModifications else { fail("Reminder list not found or not writable.") }
+    guard let reminder = store.calendarItem(withIdentifier: args[2]) as? EKReminder, reminder.calendar.calendarIdentifier == list.calendarIdentifier else { fail("Reminder not found in the selected list. Query reminders again for its current ID.") }
+    reminder.title = args[3]
+    if args.count == 5 { reminder.notes = args[4] }
+    do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
 case "reminder-lists":
     emit(store.calendars(for: .reminder).map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "writable": $0.allowsContentModifications] as [String: Any] })
 case "reminders":

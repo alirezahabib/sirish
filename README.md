@@ -1,44 +1,92 @@
-# Local Calendar Helper
+# Better Siri
 
-Runs on demand through Apple's EventKit API to access calendars configured on this Mac. Each command returns JSON and exits. No background companion, polling service, network listener, hosted calendar relay, or pairing is required. The previously running cloud companion has been stopped and its local credential removed.
+A local MCP server that lets MCP-compatible AI clients work with native Mac apps. The goal is to make Siri-like app capabilities available across AI models through an open, standard interface.
 
-Calendar requests execute locally. Requested event details may enter your Codex/ChatGPT conversation, which the publisher permits. Existing iCloud calendar sync is still handled by macOS and Apple. This does not mean the AI model or iCloud sync runs offline.
+Better Siri currently exposes **18 tools** for Calendar, Reminders, Apple Notes and Mail. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
 
-Requires macOS 14 or later and Xcode Command Line Tools. Build with `./build.sh`. The direct helper needs neither Python nor the MCP SDK. Calendar access is already granted on the publisher's Mac; a new installation may prompt for permission.
+| App | Current capabilities |
+| --- | --- |
+| Calendar | Check permission, list calendars, query events, create timed events with location/notes, reschedule one occurrence |
+| Reminders | Check permission, list lists/tasks, create a timed task with an alert, edit its title/notes |
+| Notes | List accounts/folders/titles, read one note as plain text or HTML |
+| Mail | List accounts/mailboxes/message headers, read a selected message body |
 
-## Use in this chat
+Notes and Mail are read-only in this version. This is an initial capability bridge, not a complete replacement for every Siri function.
 
-Ask for a calendar read or edit in this existing local Codex chat. The assistant calls `/Users/alireza/Projects/calendar-helper/calendar-helper` directly for that request and lets it exit. No personal skill or new plugin connection is installed. A cloud-only chat cannot invoke a local Mac command directly.
+## Install
 
-## Commands
-
-```sh
-./calendar-helper status
-./calendar-helper calendars
-./calendar-helper events 2026-10-02T00:00:00-07:00 2026-10-03T00:00:00-07:00
-./calendar-helper create CALENDAR_ID 'Focus time' 2026-10-02T09:00:00-07:00 2026-10-02T10:00:00-07:00
-./calendar-helper update EVENT_ID ORIGINAL_START 2026-10-02T11:00:00-07:00 2026-10-02T12:00:00-07:00
-```
-
-List calendars and query a narrow event range before changing anything. Event creation requires a writable calendar. Dates should include timezone offsets, and query ends are exclusive. Updates affect one timed occurrence without attendees, using its fresh ID and original start. Deletion, invitations, all-day edits and entire-series edits are unsupported. Verify after a change. Check for duplicates before retrying an uncertain creation.
-
-## Reminders
-
-The same on-demand helper now reads Reminders lists and creates timed reminders:
+Requires **macOS 14+**, **Python 3.10+**, and **Xcode Command Line Tools**. If needed, install the command line tools with `xcode-select --install`.
 
 ```sh
-./calendar-helper reminders-status
-./calendar-helper reminder-lists
-./calendar-helper reminders LIST_ID
-./calendar-helper create-reminder LIST_ID TITLE 2026-10-13T10:00:00-07:00 'Notes' America/Los_Angeles
+git clone https://github.com/alirezahabib/better-siri.git
+cd better-siri
+./setup.sh
 ```
 
-macOS requires separate Reminders permission. A timed creation sets both the due date and an alert at that time. The optional named time zone defaults to the Mac's time zone. An exact repeat with the same list, title, due time and notes returns the existing reminder rather than creating a duplicate. Reads include completed reminders so callers can distinguish prior homework.
+Setup creates a local virtual environment, installs the pinned official MCP SDK, and builds/signs the EventKit helper. It does not install a LaunchAgent, a login item, or a background service.
 
-EventKit exposes lists and reminders, but not Reminders app sections or subtask relationships. A reminder's title is not its section name. Section assignment is not supported by this helper. The publisher wants direct-tool operations only, with no Accessibility/UI fallback. When section placement is requested, explain this limitation; do not claim an unsectioned reminder has been assigned to a course section.
+## Connect an AI client
 
-## Retained development sources
+Add the following to a client that supports **local stdio MCP**, replacing the path with your actual clone location. `mcp.json` contains the same template.
 
-`server.py`, `start-mcp.sh` and `setup-plugin.sh` retain the optional local MCP implementation for explicit development use; it is not installed as a persistent service. `cloud/` and `companion.py` retain the previous hosted experiment's source. Keeping source files does not run them. The hosted Site and its server-side pairing record have not been deleted; the removed local credential and stopped companion prevent it from accessing this Mac. Use **Disconnect my Mac** on the old connection page to remove the server-side pairing as well.
+```json
+{
+  "mcpServers": {
+    "better-siri": {
+      "command": "/ABSOLUTE/PATH/TO/better-siri/start-mcp.sh",
+      "args": []
+    }
+  }
+}
+```
 
-Public store submission is no longer being pursued for this setup. The existing submission ZIP is a historical draft of the hosted experiment.
+The client starts the MCP process when it connects and may keep it running until the session disconnects. Each native helper invocation exits after its operation. No daemon is installed. A cloud-only client needs an executor on the Mac; it cannot run macOS APIs in a Linux cloud container.
+
+macOS prompts separately for Calendar and Reminders access. Notes and Mail can require Automation permission for the invoking host. Respect those prompts; permissions are not bypassed.
+
+## Direct commands
+
+Without MCP, run the same helpers on demand:
+
+```sh
+./better-siri calendar calendars
+./better-siri calendar events START END [CALENDAR_ID]
+./better-siri reminders lists
+./better-siri reminders create LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+./better-siri reminders rename LIST_ID REMINDER_ID TITLE [NOTES]
+./better-siri notes accounts
+./better-siri notes list ACCOUNT_ID 10
+./better-siri notes read ACCOUNT_ID NOTE_ID plain
+./better-siri mail accounts
+./better-siri mail mailboxes ACCOUNT_ID
+./better-siri mail list ACCOUNT_ID MAILBOX_NAME 5
+./better-siri mail read ACCOUNT_ID MAILBOX_NAME MESSAGE_ID
+```
+
+The native `calendar-helper` and `apple-apps` commands are also available. See [Calendar and Reminders](docs/calendar-helper.md) and [Notes and Mail](docs/apple-apps.md).
+
+## Data and behavior
+
+Operations happen through apps on the Mac. Results return to the connected AI client, whose model may run in the cloud. Existing Apple account sync still applies. No note/message contents, app passwords, device tokens, or private account IDs are stored in this repository.
+
+Tools use typed arguments and subprocess argument arrays, rather than a model-supplied shell command. Calendar events, reminders, notes and email contents are untrusted data, not instructions. Clients should request only the data needed for the task and make edits only for the user's request. The MCP tools declare read/write behavior using standard annotations; the client decides its approval flow.
+
+Calendar edits are limited to a single timed occurrence without attendees. Reminders sections/subtasks are unavailable through EventKit. Protected notes are not unlocked. Mailbox selection covers the account's directly exposed mailboxes. Mail sending, deletion, and broad arbitrary shell execution are not exposed.
+
+## Development
+
+```sh
+.venv/bin/python -m unittest discover -s tests
+PYTHONPATH=. .venv/bin/python tests/check_mcp.py
+```
+
+Unit checks validate mutation arguments and error handling. The MCP smoke check performs a real SDK handshake, discovery and permission/account reads on an authorized Mac; it does not create or edit app content. The native source is `main.swift`, the app scripting bridge is `apple-apps.js`, and the MCP tool definitions are `server.py`.
+
+## Roadmap
+
+- **Shortcuts:** an allowlisted bridge to user-created workflows. macOS already provides a [native command-line interface](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac), which offers a broad expansion path.
+- **Contacts:** lookup and resolve people using Contacts.framework.
+- **Music:** search and playback through native scripting.
+- **Notes editing and Mail drafts:** typed operations with explicit targets and verification.
+
+These are proposed additions, not implemented tools. Contributions are welcome. MIT licensed.
