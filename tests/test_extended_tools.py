@@ -13,6 +13,15 @@ import server
 
 
 class ExtendedToolsTests(unittest.TestCase):
+    def test_reply_quote_must_include_the_entire_original(self):
+        original='Hi Alireza,\nPlease send your public key.\nEarlier conversation'
+        reply='My reply\n\nOn Monday, sender wrote:\n> Hi Alireza,\n> Please send your public key.\n> Earlier conversation\n'
+        self.assertTrue(tools.reply_contains_original(original,reply))
+        self.assertFalse(tools.reply_contains_original(original,reply.replace('> Earlier conversation\n','')))
+        combined=tools.reply_body_with_history('My reply',{'content':original,'sender':'sender@example.invalid','received':'2026-10-12T12:00:00Z'})
+        self.assertTrue(combined.startswith('My reply\n\n'))
+        self.assertTrue(tools.reply_contains_original(original,combined))
+
     def test_threaded_body_edit_is_refused_before_mutation(self):
         draft={'id':7,'subject':'Re: subject','sender':'one@example.invalid','content':'Reviewed body','to':[],'cc':[],'bcc':[]}
         with patch('native_tools._invoke',return_value={'drafts':[draft]}) as invoke,patch('native_tools.attachment_paths',return_value=[]),patch('native_tools.verify_saved_draft',return_value={'in_reply_to':'<original@example.invalid>'}):
