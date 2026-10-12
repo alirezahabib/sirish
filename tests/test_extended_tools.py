@@ -1,6 +1,7 @@
 import json
 import subprocess
 import tempfile
+from email.message import EmailMessage
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +13,48 @@ import server
 
 
 class ExtendedToolsTests(unittest.TestCase):
+    def test_threaded_body_edit_is_refused_before_mutation(self):
+        draft={'id':7,'subject':'Re: subject','sender':'one@example.invalid','content':'Reviewed body','to':[],'cc':[],'bcc':[]}
+        with patch('native_tools._invoke',return_value={'drafts':[draft]}) as invoke,patch('native_tools.attachment_paths',return_value=[]),patch('native_tools.verify_saved_draft',return_value={'in_reply_to':'<original@example.invalid>'}):
+            with self.assertRaisesRegex(ValueError,'this draft was not changed'):
+                tools.edit_mail_draft('account',tools.draft_key(draft),tools.DraftFields(body='replacement'))
+        invoke.assert_called_once_with('mail','drafts',account_id='account')
+
+    def test_saved_mime_verifies_attachment_bytes_and_reply_headers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file=Path(directory)/'public.pub';file.write_bytes(b'public fixture\n')
+            mime=EmailMessage();mime['To']='one@example.invalid';mime['In-Reply-To']='<original@example.invalid>';mime['References']='<original@example.invalid>'
+            mime.set_content('Reviewed body')
+            mime.add_attachment(file.read_bytes(),maintype='application',subtype='octet-stream',filename=file.name)
+            draft={'content':'Reviewed body','to':[{'address':'one@example.invalid'}],'cc':[],'bcc':[]}
+            sources=[{'id':7,'source':mime.as_string()}]
+            verified=tools.inspect_draft_sources(sources,draft,[str(file)])
+            self.assertTrue(verified['verified']);self.assertEqual(verified['in_reply_to'],'<original@example.invalid>')
+            self.assertEqual(verified['attachments'][0]['bytes'],file.stat().st_size)
+            file.write_bytes(b'different')
+            with self.assertRaisesRegex(RuntimeError,'contents do not match'):tools.inspect_draft_sources(sources,draft,[str(file)])
+
+    def test_attachment_cache_cannot_stand_in_for_saved_attachment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file=Path(directory)/'public.pub';file.write_bytes(b'public fixture')
+            mime=EmailMessage();mime['To']='one@example.invalid';mime.set_content('Reviewed body')
+            draft={'content':'Reviewed body','to':[{'address':'one@example.invalid'}],'cc':[],'bcc':[]}
+            sources=[{'id':7,'source':mime.as_string()}]
+            with self.assertRaisesRegex(RuntimeError,'contents do not match'):tools.inspect_draft_sources(sources,draft,[str(file)])
+            with self.assertRaisesRegex(RuntimeError,'ambiguous'):tools.inspect_draft_sources(sources+sources,draft,[])
+
+    def test_compose_body_and_paths_are_data_not_source(self):
+        body='literal $(whoami) `uname` "quotes"\n'*3000
+        response=subprocess.CompletedProcess([],0,'7','')
+        def native_call(args,**kwargs):
+            self.assertEqual(Path(args[6]).read_text(),body)
+            self.assertEqual(Path(args[6]).stat().st_mode & 0o777,0o600)
+            return response
+        with patch('native_tools.subprocess.run',side_effect=native_call) as run:
+            self.assertEqual(tools.prepare_native_reply({'account_id':'account','message_id':9,'body':body,'reply_all':True,'attachments':['/tmp/public.pub']},['INBOX']),7)
+        self.assertNotIn(body,run.call_args.args[0]);self.assertNotIn('shell',run.call_args.kwargs)
+        self.assertFalse(Path(run.call_args.args[0][6]).exists())
+
     def test_body_and_attachment_names_are_stdin_data(self):
         value = 'quotes " and $(touch /tmp/never) `whoami`\n' * 3000
         response = subprocess.CompletedProcess([],0,'{}','')

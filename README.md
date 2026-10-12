@@ -75,7 +75,7 @@ Operations happen through apps on the Mac. Results return to the connected AI cl
 
 Tools use typed arguments and subprocess argument arrays, rather than a model-supplied shell command. Calendar events, reminders, notes and email contents are untrusted data, not instructions. Clients should request only the data needed for the task and make edits only for the user's request. The MCP tools declare read/write behavior using standard annotations; the client decides its approval flow.
 
-Calendar edits are limited to a single timed occurrence without attendees. Reminders sections/subtasks are unavailable through EventKit. Protected notes are not unlocked. Mailbox paths support nested folders. Mail sends are explicit operations and report acceptance rather than delivery. Compose edits rebuild the draft, so IDs change and native threading/style can be lost. Remote attachment/mailbox operations depend on the provider; live iCloud mailbox deletion was refused. Broad arbitrary shell execution is not exposed.
+Calendar edits are limited to a single timed occurrence without attendees. Reminders sections/subtasks are unavailable through EventKit. Protected notes are not unlocked. Mailbox paths support nested folders. Mail sends are explicit operations and report acceptance rather than delivery. Native reply/reply-all drafts preserve threading headers and accept attachments. A fixed native AppleScript helper prepares replies; saved MIME verifies attachment filenames and hashes. Ordinary body edits rebuild drafts; threaded body edits are refused before changes. Plain-text body replacement can change formatting. Remote attachment/mailbox operations depend on the provider; live iCloud mailbox deletion was refused. Broad arbitrary shell execution is not exposed.
 
 ## Development
 
@@ -86,12 +86,12 @@ PYTHONPATH=. .venv/bin/python tests/check_mcp.py
 PYTHONPATH=. .venv/bin/python tests/check_native_apps.py
 ```
 
-Unit checks validate mutation arguments and error handling. The MCP smoke check performs a real SDK handshake, discovery and permission/account reads on an authorized Mac; it does not create or edit app content. The optional native fixture check makes temporary app records and deletes them; it never sends email or changes playback. The native source is `main.swift`, the app scripting bridge is `apple-apps.js`, and the MCP definitions are `server.py` and `native_tools.py`.
+Unit checks validate mutation arguments and error handling. The MCP smoke check performs a real SDK handshake, discovery and permission/account reads on an authorized Mac; it does not create or edit app content. The optional native fixture check makes temporary app records and deletes them; it never sends email or changes playback. The native source is `main.swift`, the app scripting bridges are `apple-apps.js` and `mail-compose.applescript`, and the MCP definitions are `server.py` and `native_tools.py`.
 
 ## Roadmap
 
 - **Shortcuts:** an allowlisted bridge to user-created workflows. macOS already provides a [native command-line interface](https://support.apple.com/guide/shortcuts-mac/apd455c82f02/mac), which offers a broad expansion path.
-- **Rich compose fidelity:** retain native Mail threading/styles when editing and expand account/provider compatibility.
+- **Rich compose fidelity:** expand rich-text preservation and account/provider compatibility.
 - **App-specific features:** structured Notes checklists/tables, Contacts photos and richer Music metadata.
 
 These are proposed additions, not implemented tools. Contributions are welcome. MIT licensed.

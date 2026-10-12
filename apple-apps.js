@@ -154,7 +154,7 @@ function setRecipients(app, draft, p) {
     });
 }
 function draftInfo(draft) {
-    return {id: draft.id(), subject: draft.subject(), sender: draft.sender(), content: draft.content(),
+    return {id: draft.id(), subject: draft.subject(), sender: Application('Mail').extractAddressFrom(draft.sender()), content: draft.content(),
         to: recipientInfo(draft.toRecipients()), cc: recipientInfo(draft.ccRecipients()), bcc: recipientInfo(draft.bccRecipients())};
 }
 function canonical(value) {
@@ -166,29 +166,19 @@ function draftFor(app, account, id, expected, checkBody) {
     function fingerprint(d) {var x=draftInfo(d);delete x.content;['to','cc','bcc'].forEach(function(k){x[k]=x[k].map(function(r){return r.address;});});return canonical(x);}
     function expectedFingerprint(x) {x=JSON.parse(JSON.stringify(x));delete x.content;['to','cc','bcc'].forEach(function(k){x[k]=x[k].map(function(r){return r.address;});});return canonical(x);}
     var found=app.outgoingMessages().filter(function(draft){
-        return String(draft.id())===String(id) && account.emailAddresses().indexOf(draft.sender())>=0 && (!expected || (fingerprint(draft)===expectedFingerprint(expected) && (!checkBody || draft.content().replace(/\r\n?/g,'\n').trim()===expected.content.replace(/\r\n?/g,'\n').trim())));
+        return String(draft.id())===String(id) && account.emailAddresses().indexOf(Application('Mail').extractAddressFrom(draft.sender()))>=0 && (!expected || (fingerprint(draft)===expectedFingerprint(expected) && (!checkBody || draft.content().replace(/\r\n?/g,'\n').trim()===expected.content.replace(/\r\n?/g,'\n').trim())));
     });
     if (found.length!==1) throw new Error('Draft changed or is ambiguous. Query current drafts again.');
     return found[0];
 }
 function applyDraft(app, draft, p, initial) {
     if (!initial) {
-        // Some Mail releases silently ignore setters on hidden compose bodies.
-        // Rebuild from the reviewed snapshot and remove the exact old compose.
-        // This also returns a new ID and avoids depending on a visible editor.
-        var info=draftInfo(draft), files=p.original_attachments;
-        if (files===undefined) {
-            var existing=draft.content.attachments() || [];
-            if (existing.length) throw new Error('Original attachment paths are unavailable. Supply replacement attachments explicitly rather than risk losing files.');
-            files=[];
-        }
-        var merged={subject:p.subject===undefined?info.subject:p.subject,body:p.body===undefined?info.content:p.body,sender:info.sender,
-            to:p.to===undefined?info.to.map(function(r){return r.address;}):p.to,
-            cc:p.cc===undefined?info.cc.map(function(r){return r.address;}):p.cc,
-            bcc:p.bcc===undefined?info.bcc.map(function(r){return r.address;}):p.bcc,
-            attachments:files.concat(p.attachments || [])};
-        var replacement=createDraft(app,accountFor(app,p.account_id),merged);
-        app.delete(draft); return replacement;
+        // Body and attachment edits use the fixed AppleScript helper, which
+        // handles Mail's contents element correctly without rebuilding replies.
+        if (p.subject!==undefined) draft.subject=p.subject;
+        setRecipients(app,draft,p);
+        app.save(draft);ObjC.import('Foundation');$.NSThread.sleepForTimeInterval(0.5);
+        return draftInfo(draft);
     }
     setRecipients(app, draft, p);
     (p.attachments || []).forEach(function (path) { draft.content.attachments.push(app.Attachment({fileName: Path(path)})); });
@@ -211,7 +201,21 @@ function mailCommand(app, cmd, p) {
     if (cmd === 'mailboxes') return {mailboxes: mailBoxes(account).map(function (x) {return {name: x.box.name(), path: x.path, unread_count: x.box.unreadCount()};})};
     if (cmd === 'check') {app.checkForNewMail({for: account}); return {requested: true};}
     if (cmd === 'sync') {app.synchronize({with: account}); return {requested: true};}
-    if (cmd === 'drafts') return {drafts: app.outgoingMessages().filter(function (d) {return account.emailAddresses().indexOf(d.sender()) >= 0;}).map(draftInfo)};
+    if (cmd === 'drafts') return {drafts: app.outgoingMessages().filter(function (d) {return account.emailAddresses().indexOf(app.extractAddressFrom(d.sender())) >= 0;}).map(draftInfo)};
+    if (cmd === 'draft-sources') {
+        var info=p.expected_draft;
+        var sources=[];
+        mailBoxes(account).filter(function(x){return x.box.name().toLowerCase()==='drafts';}).forEach(function(x){
+            x.box.messages.id().forEach(function(id){
+                var m=x.box.messages.byId(id);
+                if(m.subject()!==info.subject || app.extractAddressFrom(m.sender())!==info.sender)return;
+                function addresses(rs){return rs.map(function(r){return r.address().toLowerCase();}).sort();}
+                if(canonical(addresses(m.toRecipients()))!==canonical(info.to.map(function(r){return r.address.toLowerCase();}).sort()) || canonical(addresses(m.ccRecipients()))!==canonical(info.cc.map(function(r){return r.address.toLowerCase();}).sort()))return;
+                sources.push({id:m.id(),source:m.source()});
+            });
+        });
+        return {sources:sources};
+    }
     if (cmd === 'create-draft' || cmd === 'send') {
         var info = createDraft(app, account, p);
         return cmd === 'send' ? sendDraft(app, draftFor(app, account, info.id, info)) : info;
@@ -220,7 +224,7 @@ function mailCommand(app, cmd, p) {
         var draft = draftFor(app, account, p.draft_id, p.expected_draft, p.check_body);
         if (cmd === 'read-draft') return draftInfo(draft);
         if (cmd === 'send-draft') return sendDraft(app, draft);
-        if (cmd === 'delete-draft') { app.delete(draft); return {discarded: true, draft_id: p.draft_id}; }
+        if (cmd === 'delete-draft') { return {draft_id: draft.id()}; }
         return applyDraft(app, draft, p);
     }
     if (cmd === 'create-mailbox') {
@@ -266,21 +270,11 @@ function mailCommand(app, cmd, p) {
     }
     if (cmd === 'delete') {app.delete(message); return {deleted: true, id: p.message_id};}
     if (cmd === 'reply' || cmd === 'forward') {
-        // Explicit composition works for saved drafts too and avoids native
-        // reply commands that can hang waiting for a Mail editor/modal dialog.
+        if(cmd==='reply')throw new Error('Use the MCP reply_mail_message tool to create, fill and verify a native reply in one operation.');
+        // Forwarding currently uses explicit plain-text composition.
         var subject=message.subject(), quote=message.content(), sender=senderFor(account,p.sender);
-        var fields={subject:(cmd==='reply'?'Re: ':'Fwd: ')+subject.replace(/^(Re:|Fwd:)\s*/i,''),
-            body:(p.body || '')+'\n\n--- Original message ---\nFrom: '+message.sender()+'\nSubject: '+subject+'\n\n'+quote,sender:sender,to:[],cc:[],bcc:[]};
-        if (cmd==='forward') fields.to=p.to;
-        else {
-            var address=app.extractAddressFrom(message.replyTo() || message.sender());
-            if (address) fields.to=[address];
-            if (p.reply_all) {
-                var own=account.emailAddresses().map(function(s){return s.toLowerCase();});
-                function add(values,target) {values.forEach(function(r){var a=r.address();if(own.indexOf(a.toLowerCase())<0 && fields.to.indexOf(a)<0 && fields.cc.indexOf(a)<0) target.push(a);});}
-                add(message.toRecipients(),fields.to);add(message.ccRecipients(),fields.cc);
-            }
-        }
+        var fields={subject:'Fwd: '+subject.replace(/^(Re:|Fwd:)\s*/i,''),
+            body:(p.body || '')+'\n\n--- Original message ---\nFrom: '+message.sender()+'\nSubject: '+subject+'\n\n'+quote,sender:sender,to:p.to,cc:[],bcc:[]};
         if (cmd==='forward' && (message.mailAttachments() || []).length) throw new Error('This message has attachments. Save them and create an explicit forwarding draft with attachment paths; files are not silently dropped.');
         return createDraft(app,account,fields);
     }

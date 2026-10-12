@@ -4,6 +4,12 @@ import hashlib
 import json
 import re
 import subprocess
+import html
+import time
+import tempfile
+from email import policy
+from email.parser import Parser
+from email.utils import getaddresses
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -34,6 +40,7 @@ def _invoke(app: str, command: str, **payload) -> dict[str, Any]:
 
 def draft_revision(draft: dict) -> str:
     data=dict(draft)
+    data.pop('verification',None)
     data["content"]=data["content"].replace("\r\n","\n").replace("\r","\n").rstrip()
     for key in ("to","cc","bcc"):
         data[key]=[r["address"] for r in data[key]]
@@ -74,12 +81,66 @@ def identified_draft(draft: dict) -> dict[str, Any]:
     return dict(draft, native_id=draft["id"], id=draft_key(draft), revision=draft_revision(draft))
 
 
+def prepare_native_reply(payload: dict, path: list[str]) -> int:
+    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',prefix='sirish-mail-body-',suffix='.txt') as data:
+        data.write(payload['body']);data.flush()
+        reply=subprocess.run(['/usr/bin/osascript',str(ROOT/'mail-compose.applescript'),'--reply',payload['account_id'],str(payload['message_id']),str(payload.get('reply_all',False)).lower(),data.name,str(len(path)),*path,*payload.get('attachments',[])],capture_output=True,text=True,timeout=60,check=False)
+    if reply.returncode:raise RuntimeError(reply.stderr.strip() or 'Native reply creation failed; inspect Mail before retrying.')
+    try:return int(reply.stdout.strip())
+    except ValueError:raise RuntimeError('Mail did not return a compose ID. Inspect Mail before retrying.') from None
+
+
+def inspect_draft_sources(sources: list[dict], draft: dict, expected_files: list[str] | None = None) -> dict:
+    """Verify saved MIME, never infer attachments from a requested path/cache."""
+    def normal(text):
+        return re.sub(r'\s+',' ',text.replace('\ufffc','')).strip()
+    matches=[]
+    for item in sources:
+        mime=Parser(policy=policy.default).parsestr(item['source'])
+        if any(sorted(a.lower() for _,a in getaddresses(mime.get_all(header,[])))!=sorted(r['address'].lower() for r in draft[key]) for header,key in [('To','to'),('Cc','cc'),('Bcc','bcc')]):
+            continue
+        texts=[];attachments=[]
+        for part in mime.walk():
+            if part.is_multipart():continue
+            if part.get_filename() is not None:
+                content=part.get_payload(decode=True) or b''
+                attachments.append({'name':part.get_filename(),'bytes':len(content),'sha256':hashlib.sha256(content).hexdigest()})
+            elif part.get_content_type() in ('text/plain','text/html'):
+                text=part.get_content()
+                if part.get_content_type()=='text/html':text=html.unescape(re.sub(r'<[^>]*>',' ',text))
+                texts.append(normal(text))
+        if normal(draft['content']) and not any(normal(draft['content']) in t for t in texts):continue
+        matches.append({'saved_message_id':item['id'],'attachments':attachments,'in_reply_to':str(mime.get('In-Reply-To','')),'references':str(mime.get('References',''))})
+    if len(matches)!=1:raise RuntimeError('Saved draft is missing or ambiguous; attachment verification was not successful. Inspect drafts before retrying.')
+    result=matches[0]
+    if expected_files is not None:
+        expected=sorted((Path(p).name,hashlib.sha256(Path(p).read_bytes()).hexdigest()) for p in expected_files)
+        actual=sorted((a['name'],a['sha256']) for a in result['attachments'])
+        if actual!=expected:raise RuntimeError('Saved attachment contents do not match the selected files. Draft was not sent.')
+    return dict(result,verified=True)
+
+
+def verify_saved_draft(account_id: str, draft: dict, files: list[str] | None = None) -> dict:
+    for attempt in range(4):
+        try:
+            sources=_invoke('mail','draft-sources',account_id=account_id,expected_draft=draft)['sources']
+            return inspect_draft_sources(sources,draft,files)
+        except RuntimeError:
+            if attempt==3:raise
+            time.sleep(0.5)
+
+
 def run(app: str, command: str, **payload) -> dict[str, Any]:
     # Resolve an opaque compose identity (native IDs can include zero), then
     # verify current account/recipient identity inside the native invocation.
     # Optional content revisions protect changes made since the user reviewed it.
+    if app=='mail' and command=='send':
+        draft=run('mail','create-draft',**payload)
+        return run('mail','send-draft',account_id=payload['account_id'],draft_id=draft['id'],expected_revision=draft['revision'])
     selected=None
     original_files=None
+    body_update=None
+    replaced=None
     if app == "mail" and command in ("read-draft", "edit-draft", "delete-draft", "send-draft"):
         selected = payload["draft_id"]
         drafts = _invoke("mail", "drafts", account_id=payload["account_id"])["drafts"]
@@ -90,14 +151,46 @@ def run(app: str, command: str, **payload) -> dict[str, Any]:
         if revision is not None and draft_revision(matches[0])!=revision:
             raise ValueError("Draft content changed since review. Read it again before writing or sending.")
         payload = dict(payload, draft_id=matches[0]["id"], expected_draft=matches[0], check_body=revision is not None)
+        if command=='send-draft':
+            verify_saved_draft(payload['account_id'],matches[0],attachment_paths(selected))
         if command=="edit-draft":
-            original_files=[] if payload.pop("replace_attachments",False) else attachment_paths(selected)
+            replace=payload.pop("replace_attachments",False)
+            original_files=[] if replace else attachment_paths(selected)
+            if 'body' in payload or 'attachments' in payload or replace:
+                if original_files is None:raise ValueError('Original attachment paths are unknown. Use replace_attachments=true with an explicit body/files.')
+                body_update=payload.get('body',matches[0]['content'].replace('\ufffc',''))
+                if verify_saved_draft(payload['account_id'],matches[0])['in_reply_to']:
+                    raise ValueError('Mail cannot reliably replace a threaded compose body. Prepare a new reply to the original received message instead; this draft was not changed.')
             if original_files is not None:
                 for filename in original_files:
                     if not Path(filename).is_file():
                         raise ValueError("Original attachment file is unavailable. Supply replacement files with replace_attachments=true.")
                 payload["original_attachments"]=original_files
-    result = _invoke(app, command, **payload)
+    native_reply=app=='mail' and command=='reply'
+    if native_reply:
+        _invoke('mail','read',**payload)  # Validate the exact received message first.
+        path=payload.get('mailbox_path')
+        if path is None:
+            boxes=_invoke('mail','mailboxes',account_id=payload['account_id'])['mailboxes']
+            found=[box['path'] for box in boxes if box['name']==payload['mailbox']]
+            if len(found)!=1:raise ValueError('Choose a unique mailbox_path.')
+            path=found[0]
+        if path[-1].lower()=='drafts':raise ValueError('Reply to a received message, not a saved draft.')
+        result=_invoke('mail','read-draft',account_id=payload['account_id'],draft_id=prepare_native_reply(payload,path))
+    elif app=='mail' and command=='edit-draft' and body_update is not None:
+        replaced=payload
+        previous=matches[0]
+        values={key:payload.get(key,[r['address'] for r in previous[key]]) for key in ('to','cc','bcc')}
+        result=_invoke('mail','create-draft',account_id=payload['account_id'],subject=payload.get('subject',previous['subject']),sender=previous['sender'],body=body_update,attachments=(original_files or [])+payload.get('attachments',[]),**values)
+    else:
+        result = _invoke(app, command, **payload)
+    if app=='mail' and command=='delete-draft':
+        closed=subprocess.run(['/usr/bin/osascript',str(ROOT/'mail-compose.applescript'),str(result['draft_id']),'--discard'],capture_output=True,text=True,timeout=60,check=False)
+        if closed.returncode:raise RuntimeError(closed.stderr.strip() or 'Mail did not discard the compose draft.')
+        result['discarded']=True
+    if app=='mail' and command=='reply':
+        body_update=payload['body']
+        original_files=[]
     if app == "mail" and command in ("create-draft","edit-draft","reply","forward"):
         # Mail can finish normalizing text/attachment placeholders after save.
         current=_invoke("mail","drafts",account_id=payload["account_id"])["drafts"]
@@ -105,16 +198,28 @@ def run(app: str, command: str, **payload) -> dict[str, Any]:
         if len(fresh)!=1:
             raise RuntimeError("Mail changed the compose identity; query drafts before retrying.")
         result=fresh[0]
+        if body_update is not None:
+            expected=re.sub(r'\s+',' ',body_update).strip()
+            actual=re.sub(r'\s+',' ',result['content'].replace('\ufffc','')).strip()
+            if expected and expected not in actual:
+                raise RuntimeError('Mail did not retain the requested body. Draft was not sent; inspect it before retrying.')
+        if command in ('create-draft','edit-draft','reply'):
+            files=payload.get('attachments',[]) if native_reply else None if command=='edit-draft' and original_files is None else (original_files or [])+payload.get('attachments',[])
+            result['verification']=verify_saved_draft(payload['account_id'],result,files)
+            if native_reply and not result['verification']['in_reply_to']:
+                raise RuntimeError('Mail did not save reply threading headers. Draft was not sent.')
     if app == "mail" and command == "drafts":
         result["drafts"] = [identified_draft(draft) for draft in result["drafts"]]
     elif app == "mail" and command in ("create-draft", "edit-draft", "read-draft", "reply", "forward"):
         result = identified_draft(result)
-        if command in ("create-draft","edit-draft"):
-            files=(original_files or [])+payload.get("attachments",[])
+        if command in ("create-draft","reply") or command=='edit-draft' and original_files is not None:
+            files=payload.get('attachments',[]) if native_reply else (original_files or [])+payload.get("attachments",[])
             attachment_paths(result["id"],files)
-            if selected: attachment_paths(selected,remove=True)
+            if selected and selected!=result['id']: attachment_paths(selected,remove=True)
     if app=="mail" and command in ("delete-draft","send-draft") and selected:
         attachment_paths(selected,remove=True)
+    if replaced:
+        run('mail','delete-draft',account_id=replaced['account_id'],draft_id=selected)
     return result
 
 
@@ -359,7 +464,10 @@ def list_mail_drafts(account_id: str) -> dict[str, Any]:
 
 def read_mail_draft(account_id: str, draft_id: str) -> dict[str, Any]:
     """Read a current outgoing compose draft, including recipients/body. Use a fresh opaque compose ID."""
-    compose_id(draft_id); return run("mail","read-draft",account_id=account_id,draft_id=draft_id)
+    compose_id(draft_id)
+    draft=run("mail","read-draft",account_id=account_id,draft_id=draft_id)
+    draft['verification']=verify_saved_draft(account_id,draft,attachment_paths(draft_id))
+    return draft
 
 
 def draft_payload(subject: str, body: str, to: list[str], cc: list[str] | None, bcc: list[str] | None, attachments: list[str] | None, sender: str | None) -> dict[str, Any]:
@@ -375,7 +483,7 @@ def create_mail_draft(account_id: str, subject: str, body: str, to: list[str], c
 
 
 def edit_mail_draft(account_id: str, draft_id: str, changes: DraftFields, replace_attachments: bool = False, expected_revision: str | None = None) -> dict[str, Any]:
-    """Patch a live compose draft. Use the new returned ID for later operations. Omitted fields are preserved; empty recipient lists clear them. Attachments add local files; replace_attachments=true replaces/clears them. Edits rebuild the hidden compose draft and remove the original; use the new ID. Original attachment files must remain accessible. Does not send."""
+    """Patch a live compose draft. Use the new returned ID for later operations. Omitted fields are preserved; empty recipient lists clear them. Attachments add local files; replace_attachments=true replaces/clears them. Ordinary body/attachment edits rebuild the compose and return a new ID. Threaded reply body/attachment changes are refused before mutation; create a new reply to the original message instead. Saved MIME verifies attachment bytes. Original attachment files must remain accessible. Does not send."""
     compose_id(draft_id); fields=changes.payload()
     if not fields: raise ValueError("Specify draft changes.")
     return run("mail","edit-draft",account_id=account_id,draft_id=draft_id,replace_attachments=replace_attachments,expected_revision=expected_revision,**fields)
@@ -398,10 +506,11 @@ def send_mail(account_id: str, subject: str, body: str, to: list[str], cc: list[
     return run("mail","send",account_id=account_id,**payload)
 
 
-def reply_mail_message(account_id: str, message_id: int, body: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, reply_all: bool = False) -> dict[str, Any]:
-    """Prepare/save a plain-text reply draft addressing Reply-To/sender, optionally all recipients, with quoted content. Native threading headers are not retained. Does not send; review recipients and call send_mail_draft only for a requested send."""
+def reply_mail_message(account_id: str, message_id: int, body: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, reply_all: bool = False, attachments: list[str] | None = None) -> dict[str, Any]:
+    """Prepare a native threaded reply/reply-all to a received message, with optional local attachments. Opens a compose window via native scripting; preserves reply headers. Verifies saved MIME attachment bytes. Does not send."""
     positive_id(message_id)
-    return run("mail","reply",account_id=account_id,message_id=message_id,body=body,reply_all=reply_all,**mailbox_location(mailbox,mailbox_path))
+    fields=DraftFields(body=body,attachments=attachments)
+    return run("mail","reply",account_id=account_id,message_id=message_id,reply_all=reply_all,**fields.payload(),**mailbox_location(mailbox,mailbox_path))
 
 
 def forward_mail_message(account_id: str, message_id: int, to: list[str], body: str = "", mailbox: str | None = None, mailbox_path: list[str] | None = None) -> dict[str, Any]:

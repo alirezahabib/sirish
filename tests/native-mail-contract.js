@@ -11,7 +11,7 @@ function run(argv) {
     function recipients() {var items=[];function collection(){return items.slice();}collection.push=function(value){items.push(value);};return collection;}
     function recipient(p) {var obj={};property(obj,'address',p.address);property(obj,'name','');return obj;}
     var account={id:function(){return 'account';},enabled:function(){return true;},emailAddresses:function(){return ['sender@example.invalid'];}};
-    var mail={accounts:function(){return [account];},ToRecipient:recipient,CcRecipient:recipient,BccRecipient:recipient,
+    var mail={accounts:function(){return [account];},extractAddressFrom:function(value){return value;},ToRecipient:recipient,CcRecipient:recipient,BccRecipient:recipient,
         OutgoingMessage:function(p){var d={id:function(){return nextID++;}};var id=nextID++;d.id=function(){return id;};['subject','sender','content','visible'].forEach(function(k){property(d,k,p[k]);});d.toRecipients=recipients();d.ccRecipients=recipients();d.bccRecipients=recipients();return d;},
         save:function(){},delete:function(){},send:function(){sends++;return accept;}};
     mail.make=function(p){var d=mail.OutgoingMessage(p.withProperties);drafts.push(d);return d;};
@@ -26,15 +26,18 @@ function run(argv) {
     accept=false;var failed=false;
     try{dispatch('mail','send-draft',{account_id:'account',draft_id:draft.id});}catch(e){failed=true;}
     assert(failed,'False send response reported success');
-    // Replies/forwards compose explicitly rather than invoking the native
-    // reply command, which can block on a saved draft's editor/modal dialog.
+    // Received messages use native reply-all. Saved drafts are refused instead
+    // of invoking a reply operation that can block on Mail's editor.
     var message={id:function(){return 7;},subject:function(){return 'Original';},content:function(){return 'Quoted text';},sender:function(){return 'source@example.invalid';},replyTo:function(){return 'reply@example.invalid';},toRecipients:function(){return [recipient({address:'sender@example.invalid'}),recipient({address:'other@example.invalid'})];},ccRecipients:function(){return [recipient({address:'cc@example.invalid'})];},mailAttachments:function(){return [];}};
     var box={name:function(){return 'INBOX';},mailboxes:function(){return [];}};
     function messages(){return [message];}messages.byId=function(){return message;};box.messages=messages;
     account.mailboxes=function(){return [box];};mail.extractAddressFrom=function(value){return value;};
-    var reply=dispatch('mail','reply',{account_id:'account',mailbox:'INBOX',message_id:7,body:'Reply text',reply_all:true});
-    assert(reply.content.indexOf('Reply text')>=0 && reply.content.indexOf('Quoted text')>=0,'Reply body was not composed');
-    assert(reply.to.length===2 && reply.to[0].address==='reply@example.invalid' && reply.cc.length===1,'Reply-all recipients incorrect');
+    var refused=false;
+    try{dispatch('mail','reply',{account_id:'account',mailbox:'INBOX',message_id:7,body:'Reply text',reply_all:true});}catch(e){refused=String(e).indexOf('MCP reply_mail_message')>=0;}
+    assert(refused,'Low-level bridge created an unfilled reply');
+    var makesBefore=drafts.length;
+    dispatch('mail','edit-draft',{account_id:'account',draft_id:draft.id,subject:'Edited subject'});
+    assert(drafts.length===makesBefore,'Editing rebuilt a native compose');
     var forwarded=dispatch('mail','forward',{account_id:'account',mailbox:'INBOX',message_id:7,body:'Forward text',to:['forward@example.invalid']});
     assert(forwarded.content.indexOf('Forward text')>=0 && forwarded.to[0].address==='forward@example.invalid','Forward content or recipient lost');
     assert(sends===2,'Reply/forward draft unexpectedly sent');
