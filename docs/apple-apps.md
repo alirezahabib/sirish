@@ -58,3 +58,5 @@ Persistent IDs identify tracks and playlists. Special, library, smart and Genius
 ## Validation
 
 Unit tests cover argument boundaries, content-as-data transport, errors, annotations and draft revision checks. `tests/native-mail-contract.js` uses a fake Mail application and cannot send mail. `tests/check_mcp.py` performs a real MCP handshake and read-only checks on all six supported apps. `tests/check_native_apps.py` exercises temporary Notes, Contacts, Music playlist and Mail draft fixtures and removes them; it never sends email or plays music. Native provider-specific operations can remain unavailable even when the dictionary advertises them.
+
+Mail attachments are inserted as one native batch against a single content reference, so adding another file does not replace earlier files. New drafts, replacement drafts, and native replies use this path. Saved MIME verification checks every requested filename and its decoded bytes before reporting success or allowing a send.

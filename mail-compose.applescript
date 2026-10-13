@@ -1,6 +1,18 @@
 -- Fixed native Mail commands. Body data is read from a private UTF-8 file;
 -- IDs and attachment paths are literal arguments, never AppleScript source.
 on run arguments
+    if item 1 of arguments is "--attach" then
+        set draftID to item 2 of arguments as integer
+        set filesToAttach to {}
+        repeat with attachmentPath in items 3 thru -1 of arguments
+            set end of filesToAttach to (POSIX file (attachmentPath as text)) as alias
+        end repeat
+        tell application "Mail"
+            set draft to first outgoing message whose id is draftID
+        end tell
+        my attachFiles(draft, filesToAttach)
+        return draftID
+    end if
     if item 1 of arguments is not "--reply" then
         if item 2 of arguments is not "--discard" then error "Unsupported compose operation."
         set draftID to item 1 of arguments as integer
@@ -39,11 +51,23 @@ on run arguments
         delay 1
         set content of draft to bodyText
         delay 1
-        repeat with attachmentFile in attachmentAliases
-            make new attachment with properties {file name:attachmentFile} at after last paragraph of content of draft
-        end repeat
+        my attachFiles(draft, attachmentAliases)
         save draft
         delay 1
         return id of draft
     end tell
 end run
+
+-- Resolve content once. Re-resolving it per file rebuilds Mail's text storage
+-- and can replace the previously inserted attachment on current macOS.
+on attachFiles(draft, filesToAttach)
+    tell application "Mail"
+        tell content of draft
+            repeat with attachmentFile in filesToAttach
+                make new attachment with properties {file name:attachmentFile} at after last paragraph
+                delay 1
+            end repeat
+        end tell
+        save draft
+    end tell
+end attachFiles

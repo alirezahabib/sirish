@@ -181,10 +181,10 @@ function applyDraft(app, draft, p, initial) {
         return draftInfo(draft);
     }
     setRecipients(app, draft, p);
-    (p.attachments || []).forEach(function (path) { draft.content.attachments.push(app.Attachment({fileName: Path(path)})); });
     app.save(draft); ObjC.import("Foundation"); $.NSThread.sleepForTimeInterval(0.5); return draftInfo(draft);
 }
 function createDraft(app, account, p) {
+    if ((p.attachments || []).length) throw new Error('Use MCP draft tools for verified native attachment insertion.');
     ['to', 'cc', 'bcc'].forEach(function (k) { if (p[k] !== undefined) validateRecipients(p[k]); });
     var draft = app.make({new:'outgoingMessage',withProperties:{subject:p.subject || '',content:p.body || '',sender:senderFor(account,p.sender),visible:false}});
     return applyDraft(app, draft, p, true);

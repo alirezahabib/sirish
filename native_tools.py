@@ -26,6 +26,9 @@ EMAIL = re.compile(r"^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$")
 
 def _invoke(app: str, command: str, **payload) -> dict[str, Any]:
     """Pass data on stdin, so large bodies never become shell code or argv."""
+    files = payload.get('attachments', []) if app == 'mail' and command == 'create-draft' else []
+    if files:
+        payload = dict(payload, attachments=[])
     result = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", str(ROOT / "apple-apps.js"), app, command, "--json-stdin"], input=json.dumps(payload), capture_output=True, text=True, timeout=200, check=False)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Native app operation failed. Check Automation permission.")
@@ -35,6 +38,12 @@ def _invoke(app: str, command: str, **payload) -> dict[str, Any]:
         raise RuntimeError("Native app returned no valid JSON; requery before retrying a write.") from None
     if not isinstance(data, dict):
         raise RuntimeError("Unexpected native app response.")
+    if files:
+        attached = subprocess.run(['/usr/bin/osascript', str(ROOT / 'mail-compose.applescript'),
+                                   '--attach', str(data['id']), *files],
+                                  capture_output=True, text=True, timeout=200, check=False)
+        if attached.returncode:
+            raise RuntimeError(attached.stderr.strip() or 'Attachment insertion failed; inspect the saved draft before retrying.')
     return data
 
 

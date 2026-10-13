@@ -43,6 +43,38 @@ class ExtendedToolsTests(unittest.TestCase):
             file.write_bytes(b'different')
             with self.assertRaisesRegex(RuntimeError,'contents do not match'):tools.inspect_draft_sources(sources,draft,[str(file)])
 
+    def test_multiple_attachments_require_every_file_exactly_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            files = [Path(directory) / name for name in ('one.pdf', 'two.pdf')]
+            for i, file in enumerate(files):
+                file.write_bytes(b'%PDF fixture ' + bytes([i]))
+            mime = EmailMessage(); mime['To'] = 'one@example.invalid'
+            mime.set_content('Reviewed body')
+            draft = {'content': 'Reviewed body', 'to': [{'address': 'one@example.invalid'}], 'cc': [], 'bcc': []}
+            paths = list(map(str, files))
+            for file in files:
+                mime.add_attachment(file.read_bytes(), maintype='application', subtype='pdf', filename=file.name)
+            def verify(message):
+                return tools.inspect_draft_sources([{'id': 7, 'source': message.as_string()}], draft, paths)
+            self.assertEqual(len(verify(mime)['attachments']), 2)
+            removed = mime.get_payload().pop()
+            with self.assertRaisesRegex(RuntimeError, 'contents do not match'):
+                verify(mime)
+            mime.attach(removed); mime.attach(removed)
+            with self.assertRaisesRegex(RuntimeError, 'contents do not match'):
+                verify(mime)
+
+    def test_new_draft_batches_attachment_paths_in_one_native_call(self):
+        files = ['/tmp/one.pdf', '/tmp/two "literal" $(name).pdf']
+        responses = [subprocess.CompletedProcess([], 0, '{"id":29}', ''),
+                     subprocess.CompletedProcess([], 0, '29', '')]
+        with patch('native_tools.subprocess.run', side_effect=responses) as run:
+            self.assertEqual(tools._invoke('mail', 'create-draft', attachments=files), {'id':29})
+        create, attach = run.call_args_list
+        self.assertEqual(json.loads(create.kwargs['input'])['attachments'], [])
+        self.assertEqual(attach.args[0][-4:], ['--attach', '29', *files])
+        self.assertNotIn('shell', attach.kwargs)
+
     def test_attachment_cache_cannot_stand_in_for_saved_attachment(self):
         with tempfile.TemporaryDirectory() as directory:
             file=Path(directory)/'public.pub';file.write_bytes(b'public fixture')
