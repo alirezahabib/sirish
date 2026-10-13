@@ -18,7 +18,7 @@ func calendar(_ id: String) -> EKCalendar {
     guard let c = store.calendar(withIdentifier: id), c.allowsContentModifications else { fail("Calendar not found or not writable.") }; return c
 }
 func eventData(_ e: EKEvent) -> [String: Any] {
-    return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules, "location": e.location ?? "", "notes": e.notes ?? "", "alertsMinutesBefore": (e.alarms ?? []).filter { $0.absoluteDate == nil }.map { -$0.relativeOffset / 60 }]
+    return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules, "location": e.location ?? "", "notes": e.notes ?? "", "url": e.url?.absoluteString ?? "", "alertsMinutesBefore": (e.alarms ?? []).filter { $0.absoluteDate == nil }.map { -$0.relativeOffset / 60 }]
 }
 func reminderData(_ reminder: EKReminder) -> [String: Any] {
     var result: [String: Any] = ["id": reminder.calendarItemIdentifier, "title": reminder.title ?? "", "list": reminder.calendar.title, "listId": reminder.calendar.calendarIdentifier, "completed": reminder.isCompleted, "notes": reminder.notes ?? ""]
@@ -46,7 +46,7 @@ if command == "help" {
     Sirish status
     Sirish calendars
     Sirish events [START END] [CALENDAR_ID]
-    Sirish create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV]
+    Sirish create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV] [URL]
     Sirish update EVENT_ID ORIGINAL_START START END [TITLE]
     Sirish reminders-status
     Sirish reminder-lists
@@ -62,7 +62,7 @@ if command == "status" || command == "reminders-status" {
     emit(["authorizationStatus": EKEventStore.authorizationStatus(for: entity).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: entity) == .fullAccess]); exit(0)
 }
 guard (["calendars", "events", "create", "update"] + reminderCommands).contains(command) else { fail("Unknown command. Run help.") }
-if command == "create" && !(5...8).contains(args.count) { fail("Usage: create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV]") }
+if command == "create" && !(5...9).contains(args.count) { fail("Usage: create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV] [URL]") }
 if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: update EVENT_ID ORIGINAL_START START END [TITLE]") }
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
 if command == "reminders" && args.count != 2 { fail("Usage: reminders LIST_ID") }
@@ -135,11 +135,15 @@ case "create":
     let e = EKEvent(eventStore: store); e.calendar = calendar(args[1]); e.title = args[2]; e.startDate = start; e.endDate = end
     if args.count >= 6 { e.location = args[5] }
     if args.count >= 7 { e.notes = args[6] }
-    if args.count == 8 {
+    if args.count >= 8 && !args[7].isEmpty {
         let parts = args[7].split(separator: ",", omittingEmptySubsequences: false)
         let minutes = parts.compactMap { Int($0) }
         guard minutes.count == parts.count, minutes.allSatisfy({ $0 >= 0 && $0 <= 525600 }) else { fail("Alerts must be comma-separated minutes before start, between 0 and 525600.") }
         e.alarms = Array(Set(minutes)).sorted(by: >).map { EKAlarm(relativeOffset: -Double($0) * 60) }
+    }
+    if args.count == 9 {
+        guard let link = URL(string: args[8]), let scheme = link.scheme, ["https", "http", "message"].contains(scheme.lowercased()) else { fail("URL must use https, http, or message.") }
+        e.url = link
     }
     do { try store.save(e, span: .thisEvent, commit: true); emit(eventData(e)) } catch { fail(error.localizedDescription) }
 case "update":

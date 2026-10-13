@@ -13,6 +13,15 @@ import server
 
 
 class ExtendedToolsTests(unittest.TestCase):
+    def test_calendar_message_url_without_alerts(self):
+        with patch('server.run_helper', return_value={}) as helper:
+            server.create_event('calendar', 'Inspection', '2026-10-21T10:00:00-07:00', '2026-10-21T16:00:00-07:00', url='message://%3Ctest%40example.invalid%3E')
+            self.assertEqual(helper.call_args.args[-4:], ('', '', '', 'message://%3Ctest%40example.invalid%3E'))
+            helper.reset_mock()
+            with self.assertRaises(ValueError):
+                server.create_event('calendar', 'Inspection', '2026-10-21T10:00:00-07:00', '2026-10-21T16:00:00-07:00', url='javascript:alert(1)')
+            helper.assert_not_called()
+
     def test_calendar_alerts_are_validated_and_forwarded(self):
         with patch('server.run_helper', return_value={}) as helper:
             server.create_event('calendar', 'Exam', '2026-12-09T16:30:00-08:00', '2026-12-09T18:30:00-08:00', alerts_minutes_before=[1440,10080,1440])
