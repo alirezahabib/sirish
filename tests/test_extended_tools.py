@@ -13,6 +13,16 @@ import server
 
 
 class ExtendedToolsTests(unittest.TestCase):
+    def test_calendar_alerts_are_validated_and_forwarded(self):
+        with patch('server.run_helper', return_value={}) as helper:
+            server.create_event('calendar', 'Exam', '2026-12-09T16:30:00-08:00', '2026-12-09T18:30:00-08:00', alerts_minutes_before=[1440,10080,1440])
+            self.assertEqual(helper.call_args.args[-3:], ('', '', '10080,1440'))
+            helper.reset_mock()
+            for alerts in ([], [-1], [True], [1.5], [525601]):
+                with self.assertRaises(ValueError):
+                    server.create_event('calendar', 'Exam', '2026-12-09T16:30:00-08:00', '2026-12-09T18:30:00-08:00', alerts_minutes_before=alerts)
+            helper.assert_not_called()
+
     def test_reply_quote_must_include_the_entire_original(self):
         original='Hi Alireza,\nPlease send your public key.\nEarlier conversation'
         reply='My reply\n\nOn Monday, sender wrote:\n> Hi Alireza,\n> Please send your public key.\n> Earlier conversation\n'

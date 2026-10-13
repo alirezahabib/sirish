@@ -72,16 +72,21 @@ def list_events(start: str, end: str, calendar_id: str | None = None) -> dict[st
 
 
 @mcp.tool(annotations=CREATE)
-def create_event(calendar_id: str, title: str, start: str, end: str, location: str | None = None, notes: str | None = None) -> dict[str, Any]:
-    """Create a timed event in an explicitly selected writable calendar. Start/end require timezone offsets. Only call for a user-requested creation. Search for an existing event before retries: creation is not idempotent. No invites or recurring-series creation."""
+def create_event(calendar_id: str, title: str, start: str, end: str, location: str | None = None, notes: str | None = None, alerts_minutes_before: list[int] | None = None) -> dict[str, Any]:
+    """Create a timed event in an explicitly selected writable calendar. Start/end require timezone offsets. Only call for a user-requested creation. Search for an existing event before retries: creation is not idempotent. No invites or recurring-series creation. Optional alerts_minutes_before schedules relative alerts (10080 = one week, 1440 = one day)."""
     check_range(start, end)
     if not title.strip():
         raise ValueError("A nonblank title is required.")
     arguments = ["create", calendar_id, title, start, end]
-    if location is not None or notes is not None:
+    if alerts_minutes_before is not None:
+        if not alerts_minutes_before or any(isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 525600 for v in alerts_minutes_before):
+            raise ValueError("Alerts must be a nonempty list of integer minutes before start, between 0 and 525600.")
+    if location is not None or notes is not None or alerts_minutes_before is not None:
         arguments.append(location or "")
-    if notes is not None:
-        arguments.append(notes)
+    if notes is not None or alerts_minutes_before is not None:
+        arguments.append(notes or "")
+    if alerts_minutes_before is not None:
+        arguments.append(",".join(str(v) for v in sorted(set(alerts_minutes_before), reverse=True)))
     return run_helper(*arguments)
 
 
