@@ -189,6 +189,7 @@ def run(app: str, command: str, **payload) -> dict[str, Any]:
                         raise ValueError("Original attachment file is unavailable. Supply replacement files with replace_attachments=true.")
                 payload["original_attachments"]=original_files
     native_reply=app=='mail' and command=='reply'
+    include_original = payload.pop('include_original', False) if native_reply else False
     if native_reply:
         original_message=_invoke('mail','read',**payload)
         path=payload.get('mailbox_path')
@@ -198,7 +199,7 @@ def run(app: str, command: str, **payload) -> dict[str, Any]:
             if len(found)!=1:raise ValueError('Choose a unique mailbox_path.')
             path=found[0]
         if path[-1].lower()=='drafts':raise ValueError('Reply to a received message, not a saved draft.')
-        compose_payload=dict(payload,body=reply_body_with_history(payload['body'],original_message))
+        compose_payload=dict(payload,body=reply_body_with_history(payload['body'],original_message) if include_original else payload['body'])
         result=_invoke('mail','read-draft',account_id=payload['account_id'],draft_id=prepare_native_reply(compose_payload,path))
     elif app=='mail' and command=='edit-draft' and body_update is not None:
         replaced=payload
@@ -236,9 +237,9 @@ def run(app: str, command: str, **payload) -> dict[str, Any]:
                 parent=str(Parser(policy=policy.default).parsestr(source).get('Message-ID',''))
                 if not parent or result['verification']['in_reply_to']!=parent:
                     raise RuntimeError('Reply headers do not match the original message. Draft was not sent.')
-                if not reply_contains_original(original_message['content'],result['content']):
+                if include_original and not reply_contains_original(original_message['content'],result['content']):
                     raise RuntimeError('Mail did not retain the quoted original conversation. Draft was not sent.')
-                result['verification']['quoted_original_included']=True
+                result['verification']['quoted_original_included']=include_original
     if app == "mail" and command == "drafts":
         result["drafts"] = [identified_draft(draft) for draft in result["drafts"]]
     elif app == "mail" and command in ("create-draft", "edit-draft", "read-draft", "reply", "forward"):
@@ -537,11 +538,11 @@ def send_mail(account_id: str, subject: str, body: str, to: list[str], cc: list[
     return run("mail","send",account_id=account_id,**payload)
 
 
-def reply_mail_message(account_id: str, message_id: int, body: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, reply_all: bool = False, attachments: list[str] | None = None) -> dict[str, Any]:
-    """Prepare a native threaded reply/reply-all to a received message, with optional local attachments. Opens a compose window via native scripting; preserves reply headers and includes the full original conversation beneath the supplied text. Original conversation text is quoted in plain text; HTML styling is not preserved. Verifies saved MIME attachment bytes. Does not send."""
+def reply_mail_message(account_id: str, message_id: int, body: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, reply_all: bool = False, attachments: list[str] | None = None, include_original: bool = False) -> dict[str, Any]:
+    """Prepare a native threaded reply/reply-all to a received message, with optional local attachments. Opens a compose window via native scripting; preserves reply headers without quoting the original by default. Set include_original=true to append the original conversation in plain text; HTML styling is not preserved. Verifies saved MIME attachment bytes. Does not send."""
     positive_id(message_id)
     fields=DraftFields(body=body,attachments=attachments)
-    return run("mail","reply",account_id=account_id,message_id=message_id,reply_all=reply_all,**fields.payload(),**mailbox_location(mailbox,mailbox_path))
+    return run("mail","reply",account_id=account_id,message_id=message_id,reply_all=reply_all,include_original=include_original,**fields.payload(),**mailbox_location(mailbox,mailbox_path))
 
 
 def forward_mail_message(account_id: str, message_id: int, to: list[str], body: str = "", mailbox: str | None = None, mailbox_path: list[str] | None = None) -> dict[str, Any]:
