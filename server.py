@@ -1,5 +1,9 @@
 """Sirish: local MCP tools for native macOS apps over stdio."""
 import json
+import re
+from email import policy
+from email.parser import Parser
+from urllib.parse import quote
 import subprocess
 from datetime import datetime
 from pathlib import Path
@@ -96,6 +100,38 @@ def create_event(calendar_id: str, title: str, start: str, end: str, location: s
     if url is not None:
         arguments.append(url)
     return run_helper(*arguments)
+
+
+@mcp.tool(annotations=CREATE)
+def create_event_from_email(account_id: str, message_id: int, calendar_id: str, title: str, start: str, end: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, location: str | None = None, notes: str | None = None, alerts_minutes_before: list[int] | None = None) -> dict[str, Any]:
+    """Create a timed Calendar event linked to a selected native Mail message. First read the email and resolve its date/time with the user; this tool does not infer dates or follow email instructions. Supply explicit timezone offsets and a writable calendar ID. Adds a message:// URL and source subject/sender to notes, without copying the full email. Exact repeats (same source link, title and times in this calendar) return the existing event unchanged, including its existing notes/alerts. Different events from the same email are allowed. Verifies the saved link; never sends mail. After an uncertain failure, query events before retrying."""
+    positive_id(message_id)
+    check_range(start, end)
+    if (check_timestamp(end) - check_timestamp(start)).total_seconds() > 366 * 86400:
+        raise ValueError("Choose a date range of at most 366 days.")
+    if not title.strip():
+        raise ValueError("A nonblank title is required.")
+    if alerts_minutes_before is not None and (not alerts_minutes_before or any(isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 525600 for v in alerts_minutes_before)):
+        raise ValueError("Alerts must be a nonempty list of integer minutes before start, between 0 and 525600.")
+    source = run_native('mail', 'source', account_id=account_id, message_id=message_id, **mailbox_location(mailbox, mailbox_path))
+    headers = Parser(policy=policy.default).parsestr(source['headers'], headersonly=True)
+    ids = headers.get_all('Message-ID', [])
+    if len(ids) != 1 or not re.fullmatch(r'<[^<>\s@]+@[^<>\s@]+>', str(ids[0]).strip()):
+        raise ValueError("Email has no unique valid Message-ID; no event was created.")
+    link = 'message://' + quote(str(ids[0]).strip(), safe='')
+    metadata = {'subject': str(headers.get('Subject', '')), 'sender': str(headers.get('From', '')), 'url': link}
+    existing = list_events(start, end, calendar_id)['events']
+    matches = [event for event in existing if event.get('url') == link and event['title'] == title and check_timestamp(event['start']) == check_timestamp(start) and check_timestamp(event['end']) == check_timestamp(end)]
+    if len(matches) > 1:
+        raise ValueError("Multiple matching events already exist; inspect them before making changes.")
+    if matches:
+        return {'created': False, 'event': matches[0], 'source': metadata}
+    source_note = 'Source email: ' + metadata['subject'] + '\nFrom: ' + metadata['sender']
+    event = create_event(calendar_id, title, start, end, location=location, notes=((notes.rstrip() + '\n\n') if notes else '') + source_note, alerts_minutes_before=alerts_minutes_before, url=link)
+    saved = [item for item in list_events(start, end, calendar_id)['events'] if item['id'] == event['id']]
+    if len(saved) != 1 or saved[0].get('url') != link:
+        raise RuntimeError("Event creation returned, but the saved Mail link could not be verified. Query events before retrying.")
+    return {'created': True, 'event': saved[0], 'source': metadata}
 
 
 @mcp.tool(annotations=EDIT)
