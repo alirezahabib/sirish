@@ -2,7 +2,7 @@
 
 A local MCP server that lets MCP-compatible AI clients work with native Mac apps. The goal is to make Siri-like app capabilities available across AI models through an open, standard interface.
 
-Sirish currently exposes **75 tools** for Calendar, Reminders, Apple Notes, Mail, Contacts and Music. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
+Sirish currently exposes **76 tools** for Calendar, Reminders, Apple Notes, Mail, Contacts and Music. It runs on your Mac through EventKit and native macOS scripting, with no hosted relay, account passwords, or Accessibility automation.
 
 | App | Current capabilities |
 | --- | --- |

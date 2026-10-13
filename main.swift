@@ -21,7 +21,7 @@ func eventData(_ e: EKEvent) -> [String: Any] {
     return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules, "location": e.location ?? "", "notes": e.notes ?? "", "url": e.url?.absoluteString ?? "", "alertsMinutesBefore": (e.alarms ?? []).filter { $0.absoluteDate == nil }.map { -$0.relativeOffset / 60 }]
 }
 func reminderData(_ reminder: EKReminder) -> [String: Any] {
-    var result: [String: Any] = ["id": reminder.calendarItemIdentifier, "title": reminder.title ?? "", "list": reminder.calendar.title, "listId": reminder.calendar.calendarIdentifier, "completed": reminder.isCompleted, "notes": reminder.notes ?? ""]
+    var result: [String: Any] = ["id": reminder.calendarItemIdentifier, "title": reminder.title ?? "", "list": reminder.calendar.title, "listId": reminder.calendar.calendarIdentifier, "completed": reminder.isCompleted, "notes": reminder.notes ?? "", "url": reminder.url?.absoluteString ?? ""]
     if let components = reminder.dueDateComponents, let due = Calendar(identifier: .gregorian).date(from: components) {
         result["due"] = iso.string(from: due)
         result["timeZone"] = components.timeZone?.identifier ?? "floating"
@@ -51,7 +51,7 @@ if command == "help" {
     Sirish reminders-status
     Sirish reminder-lists
     Sirish reminders LIST_ID
-    Sirish create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]
+    Sirish create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE] [URL]
     Sirish rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]
     Dates: YYYY-MM-DD or ISO 8601 with timezone. Updates affect this occurrence only.
     """); exit(0)
@@ -66,7 +66,7 @@ if command == "create" && !(5...9).contains(args.count) { fail("Usage: create CA
 if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: update EVENT_ID ORIGINAL_START START END [TITLE]") }
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
 if command == "reminders" && args.count != 2 { fail("Usage: reminders LIST_ID") }
-if command == "create-reminder" && !(4...6).contains(args.count) { fail("Usage: create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE]") }
+if command == "create-reminder" && !(4...7).contains(args.count) { fail("Usage: create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE] [URL]") }
 if command == "rename-reminder" {
     guard args.count == 4 || args.count == 5 else { fail("Usage: rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]") }
     guard !args[3].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
@@ -74,7 +74,7 @@ if command == "rename-reminder" {
 if command == "create-reminder" {
     guard !args[2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
     guard iso.date(from: args[3]) != nil else { fail("Reminder due time requires an ISO 8601 timestamp with timezone.") }
-    if args.count == 6 && TimeZone(identifier: args[5]) == nil { fail("Unknown reminder time zone.") }
+    if args.count >= 6 && !args[5].isEmpty && TimeZone(identifier: args[5]) == nil { fail("Unknown reminder time zone.") }
 }
 if EKEventStore.authorizationStatus(for: entity) != .fullAccess {
     var finished = false; var granted = false; var problem: String?
@@ -104,20 +104,25 @@ case "reminders":
 case "create-reminder":
     let due = date(args[3])
     guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder), list.allowsContentModifications else { fail("Reminder list not found or not writable.") }
+    var link: URL? = nil
+    if args.count == 7 {
+        guard let value = URL(string: args[6]), let scheme = value.scheme, ["https", "http", "message"].contains(scheme.lowercased()) else { fail("URL must use https, http, or message.") }
+        link = value
+    }
     // Suppress an exact repeat after an uncertain save; notes distinguish same-named homework for different courses.
     let notes = args.count >= 5 ? args[4] : ""
     if let existing = fetchReminders([list]).first(where: { reminder in
-        guard reminder.title == args[2], (reminder.notes ?? "") == notes, let components = reminder.dueDateComponents, let existingDue = Calendar(identifier: .gregorian).date(from: components) else { return false }
+        guard reminder.title == args[2], reminder.url == link, (reminder.notes ?? "") == notes, let components = reminder.dueDateComponents, let existingDue = Calendar(identifier: .gregorian).date(from: components) else { return false }
         return abs(existingDue.timeIntervalSince(due)) < 1
     }) {
         var result = reminderData(existing); result["alreadyExists"] = true; emit(result); break
     }
     var gregorian = Calendar(identifier: .gregorian)
-    gregorian.timeZone = args.count == 6 ? TimeZone(identifier: args[5])! : .current
+    gregorian.timeZone = args.count >= 6 && !args[5].isEmpty ? TimeZone(identifier: args[5])! : .current
     var components = gregorian.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
     components.calendar = gregorian; components.timeZone = gregorian.timeZone
     let reminder = EKReminder(eventStore: store)
-    reminder.calendar = list; reminder.title = args[2]; reminder.notes = notes
+    reminder.calendar = list; reminder.title = args[2]; reminder.notes = notes; reminder.url = link
     reminder.dueDateComponents = components; reminder.addAlarm(EKAlarm(absoluteDate: due))
     do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
 case "calendars":
