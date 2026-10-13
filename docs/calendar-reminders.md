@@ -32,3 +32,9 @@ Use `create_reminder_from_email` with the Mail account/message ID and mailbox pa
 The tool stores the original email's `message://` link in the reminder URL field and adds a “Show in Mail” link plus source subject/sender to notes. This provides a link even when a Reminders client displays URL fields differently; it does not create Apple's private Mail attachment badge. It schedules an alert at the due time and reads back the saved URL. Same list, source URL, title and due time return the existing reminder unchanged, including completed reminders. Concurrent requests are not atomically deduplicated. Query after uncertain errors before retrying. No email is sent or modified.
 
 `create_reminder` also accepts an optional `url`; the CLI form is `create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE] [URL]`. An empty time-zone argument keeps the Mac's current zone. Native reminder reads now include `url`.
+
+## Date-only deadlines
+
+`create_reminder` accepts `YYYY-MM-DD` for an all-day deadline with no explicit timed alarm. Omit `time_zone` for these floating dates. Apple Reminders handles notifications using its Today Notification setting. This is a single due date, not daily recurrence.
+
+`set_reminder_due_date` converts an existing reminder to date-only, removes its timed alarms and start time, and optionally clears notes and the URL. Other fields, including completion, are preserved. Reads expose `allDay`. Apple's Early Reminder UI is not a separately documented property in EventKit or the native scripting dictionary; Sirish does not currently claim support for that setting.

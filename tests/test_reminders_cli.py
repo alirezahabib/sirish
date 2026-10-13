@@ -20,9 +20,12 @@ class ReminderValidationTests(unittest.TestCase):
         return json.loads(result.stdout)["error"]
 
     def test_ambiguous_due_time_cannot_create_reminder(self):
-        for due in ["2026-10-13", "2026-10-13T10:00:00", "2026-13-01T10:00:00-07:00"]:
+        for due in ["2026-10-13T10:00:00", "2026-13-01T10:00:00-07:00"]:
             with self.subTest(due=due):
                 self.assertIn("ISO 8601", self.rejected("create", "not-a-list", "HW 2", due))
+
+    def test_date_only_deadline_is_accepted_before_list_validation(self):
+        self.assertIn("Reminder list", self.rejected("create", "not-a-list", "HW 2", "2026-10-13"))
 
     def test_blank_title_cannot_create_reminder(self):
         self.assertIn("nonblank", self.rejected("create", "not-a-list", " ", "2026-10-13T10:00:00-07:00"))

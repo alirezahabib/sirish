@@ -5,7 +5,7 @@ from email import policy
 from email.parser import Parser
 from urllib.parse import quote
 import subprocess
-from datetime import datetime
+from datetime import datetime, date
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -174,8 +174,13 @@ def list_reminders(list_id: str) -> dict[str, Any]:
 
 @mcp.tool(annotations=CREATE)
 def create_reminder(list_id: str, title: str, due: str, notes: str = "", time_zone: str | None = None, url: str | None = None) -> dict[str, Any]:
-    """Create a timed reminder with an alert at its due time. Use an explicit timezone offset; optional IANA time_zone defaults to the Mac's zone. Exact retries return the existing matching task. Optional url supports https, http or message links. Only create for the user's request."""
-    check_timestamp(due)
+    """Create a reminder. YYYY-MM-DD creates a date-only reminder using Apple's all-day notification setting; a timestamp creates an alert at its due time. Timed reminders require an explicit timezone offset; optional IANA time_zone defaults to the Mac's zone. Exact retries return the existing matching task. Optional url supports https, http or message links. Only create for the user's request."""
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", due):
+        date.fromisoformat(due)
+        if time_zone is not None:
+            raise ValueError("Date-only reminders use a floating date; omit time_zone.")
+    else:
+        check_timestamp(due)
     if not title.strip():
         raise ValueError("A nonblank title is required.")
     if time_zone is not None:
@@ -218,6 +223,15 @@ def create_reminder_from_email(account_id: str, message_id: int, list_id: str, t
     if len(saved) != 1 or saved[0].get('url') != source['url']:
         raise RuntimeError("Reminder creation returned, but the saved Mail link could not be verified. Query reminders before retrying.")
     return {'created': not reminder.get('alreadyExists', False), 'reminder': saved[0], 'source': source}
+
+
+@mcp.tool(annotations=EDIT)
+def set_reminder_due_date(list_id: str, reminder_id: str, due_date: str, clear_notes: bool = False, clear_url: bool = False) -> dict[str, Any]:
+    """Set an existing reminder to a date-only deadline (YYYY-MM-DD), removing its timed alarms and start time. Uses Apple's all-day notification setting. Optionally clear notes and URL; preserve title, completion and other fields. Does not make the reminder repeat daily."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_date):
+        raise ValueError("Use YYYY-MM-DD.")
+    date.fromisoformat(due_date)
+    return run_helper('date-only-reminder', list_id, reminder_id, due_date, str(clear_notes).lower(), str(clear_url).lower())
 
 
 @mcp.tool(annotations=EDIT)

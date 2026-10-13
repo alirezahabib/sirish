@@ -7,6 +7,17 @@ import server
 
 
 class CalendarToolsTests(unittest.TestCase):
+    def test_date_only_reminder_and_cleanup_flags(self):
+        with patch('server.run_helper', return_value={}) as run:
+            server.create_reminder('list', 'HW 3', '2026-10-21')
+            run.assert_called_with('create-reminder', 'list', 'HW 3', '2026-10-21', '')
+            server.set_reminder_due_date('list', 'id', '2026-10-21', clear_notes=True, clear_url=True)
+            run.assert_called_with('date-only-reminder', 'list', 'id', '2026-10-21', 'true', 'true')
+            run.reset_mock()
+            with self.assertRaises(ValueError): server.set_reminder_due_date('list', 'id', '2026-02-30')
+            with self.assertRaises(ValueError): server.create_reminder('list', 'HW', '2026-10-21', time_zone='UTC')
+            run.assert_not_called()
+
     def test_update_preserves_occurrence_and_treats_title_as_data(self):
         title = "Focus $(touch /tmp/never) `whoami`"
         with patch("server.run_helper", return_value={"id": "event"}) as run:

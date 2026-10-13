@@ -23,6 +23,7 @@ func eventData(_ e: EKEvent) -> [String: Any] {
 func reminderData(_ reminder: EKReminder) -> [String: Any] {
     var result: [String: Any] = ["id": reminder.calendarItemIdentifier, "title": reminder.title ?? "", "list": reminder.calendar.title, "listId": reminder.calendar.calendarIdentifier, "completed": reminder.isCompleted, "notes": reminder.notes ?? "", "url": reminder.url?.absoluteString ?? ""]
     if let components = reminder.dueDateComponents, let due = Calendar(identifier: .gregorian).date(from: components) {
+        result["allDay"] = components.hour == nil && components.minute == nil && components.second == nil
         result["due"] = iso.string(from: due)
         result["timeZone"] = components.timeZone?.identifier ?? "floating"
     }
@@ -53,10 +54,11 @@ if command == "help" {
     Sirish reminders LIST_ID
     Sirish create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE] [URL]
     Sirish rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]
+    Sirish date-only-reminder LIST_ID REMINDER_ID YYYY-MM-DD CLEAR_NOTES CLEAR_URL
     Dates: YYYY-MM-DD or ISO 8601 with timezone. Updates affect this occurrence only.
     """); exit(0)
 }
-let reminderCommands = ["reminders-status", "reminder-lists", "reminders", "create-reminder", "rename-reminder"]
+let reminderCommands = ["reminders-status", "reminder-lists", "reminders", "create-reminder", "rename-reminder", "date-only-reminder"]
 let entity: EKEntityType = reminderCommands.contains(command) ? .reminder : .event
 if command == "status" || command == "reminders-status" {
     emit(["authorizationStatus": EKEventStore.authorizationStatus(for: entity).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: entity) == .fullAccess]); exit(0)
@@ -67,13 +69,14 @@ if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: u
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
 if command == "reminders" && args.count != 2 { fail("Usage: reminders LIST_ID") }
 if command == "create-reminder" && !(4...7).contains(args.count) { fail("Usage: create-reminder LIST_ID TITLE DUE [NOTES] [TIME_ZONE] [URL]") }
+if command == "date-only-reminder" && args.count != 6 { fail("Usage: date-only-reminder LIST_ID REMINDER_ID YYYY-MM-DD CLEAR_NOTES CLEAR_URL") }
 if command == "rename-reminder" {
     guard args.count == 4 || args.count == 5 else { fail("Usage: rename-reminder LIST_ID REMINDER_ID TITLE [NOTES]") }
     guard !args[3].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
 }
 if command == "create-reminder" {
     guard !args[2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { fail("A nonblank reminder title is required.") }
-    guard iso.date(from: args[3]) != nil else { fail("Reminder due time requires an ISO 8601 timestamp with timezone.") }
+    guard iso.date(from: args[3]) != nil || args[3].count == 10 else { fail("Reminder due time requires an ISO 8601 timestamp with timezone.") }
     if args.count >= 6 && !args[5].isEmpty && TimeZone(identifier: args[5]) == nil { fail("Unknown reminder time zone.") }
 }
 if EKEventStore.authorizationStatus(for: entity) != .fullAccess {
@@ -89,6 +92,20 @@ if EKEventStore.authorizationStatus(for: entity) != .fullAccess {
     guard finished && granted else { fail(problem ?? "\(kind) access was not granted. Allow access for this helper or its host in System Settings > Privacy & Security > \(kind), then retry.") }
 }
 switch command {
+case "date-only-reminder":
+    guard args[3].count == 10, ["true", "false"].contains(args[4]), ["true", "false"].contains(args[5]) else { fail("Use a date and explicit boolean cleanup flags.") }
+    let day = date(args[3])
+    guard let reminder = store.calendarItem(withIdentifier: args[2]) as? EKReminder, reminder.calendar.calendarIdentifier == args[1], reminder.calendar.allowsContentModifications else { fail("Reminder not found in writable list.") }
+    var gregorian = Calendar(identifier: .gregorian); gregorian.timeZone = .current
+    var components = gregorian.dateComponents([.year, .month, .day], from: day)
+    components.calendar = gregorian
+    reminder.dueDateComponents = components
+    reminder.startDateComponents = nil
+    reminder.alarms = []
+    if args[4] == "true" { reminder.notes = nil }
+    if args[5] == "true" { reminder.url = nil }
+    do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
+
 case "rename-reminder":
     guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder), list.allowsContentModifications else { fail("Reminder list not found or not writable.") }
     guard let reminder = store.calendarItem(withIdentifier: args[2]) as? EKReminder, reminder.calendar.calendarIdentifier == list.calendarIdentifier else { fail("Reminder not found in the selected list. Query reminders again for its current ID.") }
@@ -103,6 +120,7 @@ case "reminders":
     emit(["count": reminders.count, "reminders": reminders.map(reminderData)])
 case "create-reminder":
     let due = date(args[3])
+    let dateOnly = args[3].count == 10
     guard let list = store.calendar(withIdentifier: args[1]), list.allowedEntityTypes.contains(.reminder), list.allowsContentModifications else { fail("Reminder list not found or not writable.") }
     var link: URL? = nil
     if args.count == 7 {
@@ -113,17 +131,18 @@ case "create-reminder":
     let notes = args.count >= 5 ? args[4] : ""
     if let existing = fetchReminders([list]).first(where: { reminder in
         guard reminder.title == args[2], reminder.url == link, (reminder.notes ?? "") == notes, let components = reminder.dueDateComponents, let existingDue = Calendar(identifier: .gregorian).date(from: components) else { return false }
-        return abs(existingDue.timeIntervalSince(due)) < 1
+        return (components.hour == nil) == dateOnly && abs(existingDue.timeIntervalSince(due)) < 1
     }) {
         var result = reminderData(existing); result["alreadyExists"] = true; emit(result); break
     }
     var gregorian = Calendar(identifier: .gregorian)
     gregorian.timeZone = args.count >= 6 && !args[5].isEmpty ? TimeZone(identifier: args[5])! : .current
-    var components = gregorian.dateComponents([.year, .month, .day, .hour, .minute, .second], from: due)
-    components.calendar = gregorian; components.timeZone = gregorian.timeZone
+    var components = gregorian.dateComponents(dateOnly ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute, .second], from: due)
+    components.calendar = gregorian; components.timeZone = dateOnly ? nil : gregorian.timeZone
     let reminder = EKReminder(eventStore: store)
     reminder.calendar = list; reminder.title = args[2]; reminder.notes = notes; reminder.url = link
-    reminder.dueDateComponents = components; reminder.addAlarm(EKAlarm(absoluteDate: due))
+    reminder.dueDateComponents = components
+    if !dateOnly { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
     do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
 case "calendars":
     emit(store.calendars(for: .event).map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "writable": $0.allowsContentModifications] as [String: Any] })
