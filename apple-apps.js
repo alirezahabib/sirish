@@ -238,11 +238,14 @@ function mailCommand(app, cmd, p) {
         app.delete(box); return {deleted: true};
     }
     if (cmd === 'list' || cmd === 'search') {
-        var pg = page(p), query = cmd === 'search' ? required(p.query, 'Query').toLowerCase() : null;
+        var pg = page(p), query = cmd === 'search' ? (p.query || '').toLowerCase() : null;
         var output = [], skipped = 0, scanned = 0, scanLimit = p.scan_limit || 500;
+        var collection = box.messages;
+        if (p.flag_index !== undefined && p.flag_index !== null) collection = collection.whose({flagIndex:p.flag_index});
+        else if (p.flagged !== undefined && p.flagged !== null) collection = collection.whose({flaggedStatus:p.flagged});
         // Read by index: fetching all Mail messages at once can be slow for large inboxes.
         for (var i = pg.offset; scanned < scanLimit; i++, scanned++) {
-            var m = box.messages.at(i);
+            var m = collection.at(i);
             try {m.id();} catch (e) {if (e.errorNumber === -1719 || e.errorNumber === -1728) break; throw e;}
             var info = messageInfo(m);
             if (query && (info.subject + ' ' + info.sender).toLowerCase().indexOf(query) < 0) {skipped++; continue;}

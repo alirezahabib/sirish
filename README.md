@@ -95,3 +95,17 @@ Unit checks validate mutation arguments and error handling. The MCP smoke check 
 - **App-specific features:** structured Notes checklists/tables, Contacts photos and richer Music metadata.
 
 These are proposed additions, not implemented tools. Contributions are welcome. MIT licensed.
+
+### Mail flag filtering
+
+`search_mail_messages` accepts `flagged=True`/`False` or `flag_index`
+(0 red, 1 orange, 2 yellow, 3 green, 4 blue, 5 purple, 6 gray;
+-1 unflagged). A text query is optional when a flag filter is supplied.
+Filters are applied by Mail before the bounded subject/sender scan. Keep the
+same account, mailbox, query, and filters when continuing with `next_offset`.
+Conflicting filters are rejected. This operation does not change messages.
+
+Custom flag labels are not exposed by Mail's scripting dictionary. Reading
+Mail's protected on-disk settings may require macOS Full Disk Access for the
+calling host. Custom-name discovery is not implemented yet: permission-denied
+settings must not be interpreted as default or absent custom names.

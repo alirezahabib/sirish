@@ -481,12 +481,20 @@ def save_note_attachment(account_id: str, note_id: str, attachment_id: str, dest
     return save_attachment("notes", destination, account_id=account_id, note_id=note_id, attachment_id=attachment_id)
 
 
-def search_mail_messages(account_id: str, query: str, mailbox: str | None = None, mailbox_path: list[str] | None = None, limit: int = 10, offset: int = 0, scan_limit: int = 500) -> dict[str, Any]:
-    """Search subject/sender in one mailbox; scan_limit caps native reads. Continue at next_offset, even when no matches. Message bodies are not searched."""
-    pagination(limit, offset); nonblank(query,"Query")
+def search_mail_messages(account_id: str, query: str = "", mailbox: str | None = None, mailbox_path: list[str] | None = None, limit: int = 10, offset: int = 0, scan_limit: int = 500, flagged: bool | None = None, flag_index: int | None = None) -> dict[str, Any]:
+    """Search subject/sender in one mailbox; scan_limit caps native reads. Continue at next_offset, even when no matches. Message bodies are not searched. Optional flagged selects flagged/unflagged mail; flag_index selects 0 red, 1 orange, 2 yellow, 3 green, 4 blue, 5 purple, 6 gray, or -1 unflagged. Empty query requires a flag filter. Offsets refer to the filtered native collection; preserve filters when paging."""
+    pagination(limit, offset)
+    if flagged is not None and not isinstance(flagged, bool):
+        raise ValueError("flagged must be a boolean.")
+    if flag_index is not None and (isinstance(flag_index, bool) or not isinstance(flag_index, int) or not -1 <= flag_index <= 6):
+        raise ValueError("flag_index must be -1–6.")
+    if flagged is not None and flag_index is not None and flagged != (flag_index >= 0):
+        raise ValueError("Conflicting flag filters.")
+    if not query.strip() and flagged is None and flag_index is None:
+        raise ValueError("Provide a query or flag filter.")
     if isinstance(scan_limit,bool) or not 1 <= scan_limit <= 5000:
         raise ValueError("scan_limit must be 1–5000.")
-    return run("mail","search",account_id=account_id,query=query,limit=limit,offset=offset,scan_limit=scan_limit,**mailbox_location(mailbox,mailbox_path))
+    return run("mail","search",account_id=account_id,query=query,limit=limit,offset=offset,scan_limit=scan_limit,flagged=flagged,flag_index=flag_index,**mailbox_location(mailbox,mailbox_path))
 
 
 def list_mail_drafts(account_id: str) -> dict[str, Any]:
