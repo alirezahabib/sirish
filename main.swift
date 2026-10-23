@@ -1,5 +1,6 @@
 import Foundation
 import EventKit
+import AppKit
 
 let store = EKEventStore()
 let args = Array(CommandLine.arguments.dropFirst())
@@ -16,6 +17,14 @@ func date(_ value: String) -> Date {
 }
 func calendar(_ id: String) -> EKCalendar {
     guard let c = store.calendar(withIdentifier: id), c.allowsContentModifications else { fail("Calendar not found or not writable.") }; return c
+}
+func calendarData(_ c: EKCalendar) -> [String: Any] {
+    var result: [String: Any] = ["id": c.calendarIdentifier, "title": c.title, "source": c.source.title, "writable": c.allowsContentModifications, "colorEditable": !c.isImmutable]
+    if let rgb = c.color?.usingColorSpace(.sRGB) {
+        let channels = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int((min(1, max(0, $0)) * 255).rounded()) }
+        result["color"] = String(format: "#%02X%02X%02X", channels[0], channels[1], channels[2])
+    } else { result["color"] = NSNull() }
+    return result
 }
 func eventData(_ e: EKEvent) -> [String: Any] {
     return ["id": e.eventIdentifier ?? "", "title": e.title ?? "", "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "allDay": e.isAllDay, "calendar": e.calendar.title, "calendarId": e.calendar.calendarIdentifier, "recurring": e.hasRecurrenceRules, "location": e.location ?? "", "notes": e.notes ?? "", "url": e.url?.absoluteString ?? "", "alertsMinutesBefore": (e.alarms ?? []).filter { $0.absoluteDate == nil }.map { -$0.relativeOffset / 60 }]
@@ -46,6 +55,7 @@ if command == "help" {
     print("""
     Sirish status
     Sirish calendars
+    Sirish set-calendar-color CALENDAR_ID '#RRGGBB'
     Sirish events [START END] [CALENDAR_ID]
     Sirish create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV] [URL]
     Sirish update EVENT_ID ORIGINAL_START START END [TITLE]
@@ -63,7 +73,13 @@ let entity: EKEntityType = reminderCommands.contains(command) ? .reminder : .eve
 if command == "status" || command == "reminders-status" {
     emit(["authorizationStatus": EKEventStore.authorizationStatus(for: entity).rawValue, "fullAccess": EKEventStore.authorizationStatus(for: entity) == .fullAccess]); exit(0)
 }
-guard (["calendars", "events", "create", "update"] + reminderCommands).contains(command) else { fail("Unknown command. Run help.") }
+guard (["calendars", "events", "create", "update", "set-calendar-color"] + reminderCommands).contains(command) else { fail("Unknown command. Run help.") }
+if command == "set-calendar-color" {
+    guard args.count == 3, !args[1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          args[2].range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) != nil, args[2].count == 7 else {
+        fail("Usage: set-calendar-color CALENDAR_ID '#RRGGBB'")
+    }
+}
 if command == "create" && !(5...9).contains(args.count) { fail("Usage: create CALENDAR_ID TITLE START END [LOCATION] [NOTES] [ALERT_MINUTES_BEFORE_CSV] [URL]") }
 if command == "update" && !(args.count == 5 || args.count == 6) { fail("Usage: update EVENT_ID ORIGINAL_START START END [TITLE]") }
 if command == "events" && !(args.count == 1 || args.count == 3 || args.count == 4) { fail("Usage: events [START END] [CALENDAR_ID]") }
@@ -145,7 +161,19 @@ case "create-reminder":
     if !dateOnly { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
     do { try store.save(reminder, commit: true); emit(reminderData(reminder)) } catch { fail(error.localizedDescription) }
 case "calendars":
-    emit(store.calendars(for: .event).map { ["id": $0.calendarIdentifier, "title": $0.title, "source": $0.source.title, "writable": $0.allowsContentModifications] as [String: Any] })
+    emit(store.calendars(for: .event).map(calendarData))
+case "set-calendar-color":
+    guard let c = store.calendars(for: .event).first(where: { $0.calendarIdentifier == args[1] }), !c.isImmutable else {
+        fail("Event calendar not found or its properties cannot be edited.")
+    }
+    let hex = UInt32(args[2].dropFirst(), radix: 16)!
+    c.color = NSColor(srgbRed: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+    do {
+        try store.saveCalendar(c, commit: true)
+        store.reset()
+        guard let saved = store.calendar(withIdentifier: args[1]) else { fail("Saved calendar could not be read back. Query calendars before retrying.") }
+        emit(calendarData(saved))
+    } catch { fail(error.localizedDescription) }
 case "events":
     let start = args.count >= 3 ? date(args[1]) : Date()
     let end = args.count >= 3 ? date(args[2]) : Calendar.current.date(byAdding: .day, value: 7, to: start)!

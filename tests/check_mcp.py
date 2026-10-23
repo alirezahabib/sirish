@@ -15,7 +15,8 @@ async def main():
             initialized = await session.initialize()
             assert initialized.serverInfo.name == "Sirish"
             listed = await session.list_tools()
-            assert len(listed.tools) == 74
+            assert len(listed.tools) == 78
+            assert "set_calendar_color" in {tool.name for tool in listed.tools}
             for tool in listed.tools:
                 assert tool.annotations is not None
                 for field in ("readOnlyHint", "destructiveHint", "openWorldHint"):

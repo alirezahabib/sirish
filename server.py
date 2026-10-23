@@ -59,8 +59,18 @@ def calendar_access_status() -> dict[str, Any]:
 
 @mcp.tool(annotations=READ)
 def list_calendars() -> dict[str, Any]:
-    """List calendar IDs, titles, sources and writability on this Mac. May request macOS permission."""
+    """List calendar IDs, titles, sources, event writability, color (#RRGGBB or null), and colorEditable on this Mac. May request macOS permission."""
     return {"calendars": run_helper("calendars")}
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, openWorldHint=True, idempotentHint=True))
+def set_calendar_color(calendar_id: str, color: str) -> dict[str, Any]:
+    """Set an event calendar's color using #RRGGBB. Select an ID from list_calendars and check colorEditable (distinct from event writability). Saves through EventKit and returns the read-back color. Does not change events or reminder lists. Account providers may normalize colors; remote-device sync is not verified."""
+    if not isinstance(calendar_id, str) or not calendar_id.strip():
+        raise ValueError("A nonblank calendar ID is required.")
+    if not isinstance(color, str) or re.fullmatch(r"#[0-9A-Fa-f]{6}", color) is None:
+        raise ValueError("Color must be #RRGGBB, for example #34C759.")
+    return run_helper("set-calendar-color", calendar_id, color.upper())
 
 
 @mcp.tool(annotations=READ)

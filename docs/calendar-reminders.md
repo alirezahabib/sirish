@@ -5,6 +5,7 @@ Sirish's Calendar and Reminders commands call the native EventKit binary and exi
 ```sh
 ./sirish calendar status
 ./sirish calendar calendars
+./sirish calendar set-calendar-color CALENDAR_ID '#34C759'
 ./sirish calendar events START END [CALENDAR_ID]
 ./sirish calendar create CALENDAR_ID TITLE START END [LOCATION] [NOTES]
 ./sirish calendar update EVENT_ID ORIGINAL_START START END [TITLE]
@@ -18,6 +19,10 @@ Sirish's Calendar and Reminders commands call the native EventKit binary and exi
 Use explicit timezone offsets. Calendar queries have an exclusive end and a maximum range of 366 days. Select actual writable calendar/list IDs. Query fresh IDs before a change and verify the result afterward. Calendar creation can create duplicates; query before retrying an uncertain save. Reminders suppress an exact repeat matching list, title, due time and notes.
 
 Calendar updates target one timed occurrence without attendees. Calendar deletion, invitations, all-day edits and entire recurring-series edits are unsupported. Reminders list reads include completed items. Their section and subtask metadata is not exposed by EventKit; this project does not use UI automation as a fallback. A timed reminder gets an alert at the due time. Title/notes editing preserves its due time and alert; omit NOTES to preserve it, or pass an empty string to clear it.
+
+## Calendar colors
+
+`list_calendars` includes `color` as an sRGB `#RRGGBB` string (or null if unavailable) and `colorEditable`. The MCP tool `set_calendar_color(calendar_id, color)` accepts exactly six hex digits prefixed by `#`. It saves through EventKit and returns the saved calendar's properties. Calendar property editability is separate from permission to edit events; immutable calendars are rejected. Providers may normalize colors, and read-back verification on this Mac does not confirm arrival on another device. No event content is changed.
 
 ## Events from email
 

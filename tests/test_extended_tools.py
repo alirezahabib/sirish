@@ -204,7 +204,7 @@ class ExtendedToolsTests(unittest.TestCase):
 
     def test_mcp_discovery_has_explicit_send_and_delete_annotations(self):
         registered=server.mcp._tool_manager._tools
-        self.assertEqual(len(registered),77)
+        self.assertEqual(len(registered),78)
         for name in ['send_mail','send_mail_draft','create_contact','play_music']:
             self.assertFalse(registered[name].annotations.readOnlyHint)
             self.assertFalse(registered[name].annotations.idempotentHint)

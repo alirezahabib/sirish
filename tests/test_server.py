@@ -7,6 +7,19 @@ import server
 
 
 class CalendarToolsTests(unittest.TestCase):
+    def test_color_validation_and_readback(self):
+        saved = {"color": "#AABBCC", "colorEditable": True}
+        with patch('server.run_helper', return_value=saved) as run:
+            self.assertEqual(server.set_calendar_color('calendar', '#aAbBcC'), saved)
+            run.assert_called_once_with('set-calendar-color', 'calendar', '#AABBCC')
+            run.reset_mock()
+            for value in ['red', '#abc', '#12345678', '#GGGGGG', '#123456\n', 123456, None]:
+                with self.assertRaises(ValueError):
+                    server.set_calendar_color('calendar', value)
+            with self.assertRaises(ValueError):
+                server.set_calendar_color(' ', '#123456')
+            run.assert_not_called()
+
     def test_date_only_reminder_and_cleanup_flags(self):
         with patch('server.run_helper', return_value={}) as run:
             server.create_reminder('list', 'HW 3', '2026-10-21')
